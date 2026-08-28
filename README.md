@@ -1,7 +1,7 @@
 # AI Resume Analyzer & Recruitment Dashboard 🤖
 
 **Developed by:** Sneha Bhusari  
-**Education:** 8th Semester, Computer Science & Engineering (CSE)  
+**Education:**  Computer Science & Engineering (CSE)  
 # Link 🔗- https://ai-resume-analyzer-dashboard-2.onrender.com/ 
 ---
 

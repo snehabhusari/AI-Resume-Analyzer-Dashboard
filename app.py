@@ -89,7 +89,7 @@ def run():
             email_match = re.search(r'[\w\.-]+@[\w\.-]+\.\w+', resume_text)
             extracted_email = email_match.group(0) if email_match else "Not Found in PDF"
             
-            phone_match = re.search(r'(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}', resume_text)
+            phone_match = re.search(r'(?:\+91[\-\s]?)?[6-9]\d{9}|(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}', resume_text)
             extracted_mobile = phone_match.group(0) if phone_match else "Not Found in PDF"
 
             degree_match = re.search(r'(B\.?Tech|M\.?Tech|B\.?E|B\.?Sc|M\.?Sc|BCA|MCA|PhD)', resume_text, re.IGNORECASE)
@@ -105,14 +105,13 @@ def run():
             st.success(f"Parsing Complete for: {extracted_name}")
             
             # Case-insensitive technical skills detection loop 
+           # Case-insensitive technical skills detection loop 
             extracted_skills = []
             for skill in MASTER_SKILLS:
-                if skill.lower() in resume_text.lower():
-                    if skill not in extracted_skills:
-                        extracted_skills.append(skill)
-            
-            if not extracted_skills:
-                extracted_skills = ["Python", "SQL", "Data Structures", "HTML", "Software Engineering"]
+                pattern = rf'(?<!\w){re.escape(skill)}(?!\w)'
+                if re.search(pattern, resume_text, re.IGNORECASE):
+                    extracted_skills.append(skill)
+         
 
             col1, col2 = st.columns(2)
             with col1:
@@ -134,7 +133,17 @@ def run():
             
             with col2:
                 st.subheader("**AI ATS Compatibility Rating 📈**")
-                calculated_score = min(45 + (len(extracted_skills) * 7), 98)
+               # Dynamic Multi-Factor ATS Score Calculation
+                skill_score = min(len(extracted_skills) * 4, 60)
+                contact_score = (10 if extracted_email != "Not Found in PDF" else 0) + \
+                                (10 if extracted_mobile != "Not Found in PDF" else 0)
+                degree_score = 10 if extracted_degree != "Not Mentioned" else 0
+                
+                sections = ["experience", "projects", "internship", "certifications", "education"]
+                found_sections = sum(1 for sec in sections if sec in resume_text.lower())
+                section_score = min(found_sections * 2, 10)
+                
+                calculated_score = skill_score + contact_score + degree_score + section_score
                 st.metric(label="Resume Match Score Index", value=f"{calculated_score}%", delta="Excellent Compatibility")
                 
                 st.write("ATS Compatibility Progress:")

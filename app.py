@@ -8,6 +8,12 @@ from pdfminer3.layout import LAParams
 from pdfminer3.pdfpage import PDFPage
 from pdfminer3.pdfinterp import PDFResourceManager, PDFPageInterpreter
 from pdfminer3.converter import TextConverter
+
+st.set_page_config(
+   page_title="Advanced AI Resume Analyzer Pro",
+   page_icon="🤖",
+   layout="wide"
+)
 st.markdown("""
     <style>
     /* Background Gradient */
@@ -32,11 +38,7 @@ st.markdown("""
     </style>
     """, unsafe_allow_html=True)
 
-# Page Configuration Layout
-st.set_page_config(
-   page_title="Advanced AI Resume Analyzer Pro",
-   page_icon="🤖",
-   layout="wide"
+
 )
 
 # Text extraction function from actual PDF
@@ -89,7 +91,7 @@ def run():
             email_match = re.search(r'[\w\.-]+@[\w\.-]+\.\w+', resume_text)
             extracted_email = email_match.group(0) if email_match else "Not Found in PDF"
             
-            phone_match = re.search(r'(?:\+91[\-\s]?)?[6-9]\d{9}|(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}', resume_text)
+            phone_match = re.search(r'(?:\+?91[\s\-]?)?[6-9]\d{4}[\s\-]?\d{5}|(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}', resume_text)       
             extracted_mobile = phone_match.group(0) if phone_match else "Not Found in PDF"
 
             degree_match = re.search(r'(B\.?Tech|M\.?Tech|B\.?E|B\.?Sc|M\.?Sc|BCA|MCA|PhD)', resume_text, re.IGNORECASE)

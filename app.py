@@ -39,7 +39,7 @@ st.markdown("""
     """, unsafe_allow_html=True)
 
 # Text extraction function from actual PDF
-def extract_pdf_text(uploaded_file):
+extract_pdf_text(uploaded_file):
 
 # Text extraction function from actual PDF
 def extract_pdf_text(uploaded_file):

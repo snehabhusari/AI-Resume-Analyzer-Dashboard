@@ -9,14 +9,12 @@ from pdfminer3.pdfpage import PDFPage
 import streamlit as st
 from streamlit_tags import st_tags
 
-# Page Configuration Layout (Must be first Streamlit command)
 st.set_page_config(
     page_title="Advanced AI Resume Analyzer Pro",
     page_icon="🤖",
     layout="wide",
 )
 
-# Custom CSS Styling
 st.markdown(
     """
     <style>
@@ -42,7 +40,6 @@ st.markdown(
 )
 
 
-# Text extraction function from actual PDF
 def extract_pdf_text(uploaded_file):
     resource_manager = PDFResourceManager()
     fake_file_handle = io.StringIO()
@@ -65,7 +62,6 @@ def extract_pdf_text(uploaded_file):
     return text, page_no
 
 
-# Categorized Master Skills Dictionary
 SKILL_CATEGORIES = {
     "Programming Languages": ["Python", "Java", "C++", "C", "JavaScript", "PHP", "TypeScript"],
     "Web & Frontend": ["HTML", "CSS", "React", "Bootstrap", "Tailwind", "Streamlit", "Node.js"],
@@ -123,7 +119,6 @@ def run():
 
             st.header("**Resume Parsing & ATS Metrics Results 🤘**")
 
-            # Contact & Degree Extraction
             email_match = re.search(r"[\w\.-]+@[\w\.-]+\.\w+", resume_text)
             extracted_email = email_match.group(0) if email_match else "Not Found in PDF"
 
@@ -147,7 +142,6 @@ def run():
 
             st.success(f"Parsing Complete for: {extracted_name}")
 
-            # Exact token skill matching
             extracted_skills = []
             for skill in ALL_MASTER_SKILLS:
                 pattern = rf"(?<!\w){re.escape(skill)}(?!\w)"
@@ -155,7 +149,6 @@ def run():
                     if skill not in extracted_skills:
                         extracted_skills.append(skill)
 
-            # JD Matching Logic (if JD is provided)
             jd_required_skills = []
             jd_matched_skills = []
             jd_missing_skills = []
@@ -172,7 +165,6 @@ def run():
                     jd_missing_skills = [s for s in jd_required_skills if s not in extracted_skills]
                     jd_match_score = int((len(jd_matched_skills) / len(jd_required_skills)) * 100)
                 else:
-                    # Fallback word overlap if JD has custom non-tech keywords
                     jd_words = set(re.findall(r"\b[a-zA-Z]{4,}\b", jd_text.lower()))
                     res_words = set(re.findall(r"\b[a-zA-Z]{4,}\b", resume_text.lower()))
                     common = jd_words.intersection(res_words)
@@ -198,7 +190,6 @@ def run():
             with col2:
                 st.subheader("**AI ATS Compatibility Rating 📈**")
 
-                # Dynamic Multi-Factor ATS Score Calculation
                 skill_score = min(len(extracted_skills) * 4, 60)
                 contact_score = (10 if extracted_email != "Not Found in PDF" else 0) + (
                     10 if extracted_mobile != "Not Found in PDF" else 0
@@ -234,7 +225,6 @@ def run():
                 else:
                     st.info("Candidate Framework Level: Intermediate Core Engineer")
 
-            # --- DEDICATED SKILLS SECTION ---
             st.subheader("**Skills Analysis & Categorized Breakdown 🛠️**")
             if extracted_skills:
                 st_tags(
@@ -256,7 +246,6 @@ def run():
             else:
                 st.warning("No matching technical skills from the master list were detected in this PDF.")
 
-            # --- SKILL GAP & JD COMPARISON SECTION ---
             st.subheader("**AI Skill Gap Analysis & Upskilling Framework 🔍**")
             col_gap1, col_gap2 = st.columns(2)
 

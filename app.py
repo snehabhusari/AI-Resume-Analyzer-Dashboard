@@ -122,6 +122,13 @@ def run():
                 st.text(f"Contact Number: {extracted_mobile}") 
                 st.text(f"Target Degree: {extracted_degree}")
                 st.text(f"Total Document Pages: {total_pages}")
+with col1:
+                st.subheader("**Basic Profile Information 👀**")
+                st.text(f"Candidate Name: {extracted_name}")
+                st.text(f"Email Address: {extracted_email}") 
+                st.text(f"Contact Number: {extracted_mobile}") 
+                st.text(f"Target Degree: {extracted_degree}")
+                st.text(f"Total Document Pages: {total_pages}")
                 
                 # Feature 1: Dynamic Role Matching Matrix
                 st.subheader("**Role Eligibility Mapping 🎯**")
@@ -131,6 +138,7 @@ def run():
                 else:
                     st.progress(0.50, text="Data Science & AI Role: 50% Fit")
                     st.progress(0.85, text="Full-Stack Web Developer: 85% Fit")
+            
             with col2:
                 st.subheader("**AI ATS Compatibility Rating 📈**")
 
@@ -147,9 +155,10 @@ def run():
                 calculated_score = skill_score + contact_score + degree_score + section_score
 
                 st.metric(label="Resume Match Score Index", value=f"{calculated_score}%", delta="Excellent Compatibility")
+                
                 st.write("ATS Compatibility Progress:")
                 st.progress(calculated_score / 100.0)
-
+                
                 if calculated_score > 75:
                     st.info("Candidate Framework Level: Advanced Professional / Strong Fresher")
                 else:

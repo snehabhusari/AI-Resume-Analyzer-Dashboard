@@ -1,7 +1,9 @@
 import hashlib
 import io
 import re
+import sqlite3
 import time
+from datetime import datetime
 import pandas as pd
 from pdfminer3.converter import TextConverter
 from pdfminer3.layout import LAParams
@@ -16,26 +18,116 @@ st.set_page_config(
     layout="wide",
 )
 
+DB_FILE = "resume_analyzer.db"
+
 
 def hash_password(password):
     return hashlib.sha256(str.encode(password)).hexdigest()
 
 
-# Initialize Session State for Authentication & Settings
-if "users_db" not in st.session_state:
-    st.session_state.users_db = {
-        "admin": {
-            "name": "Sneha Bhusari (Admin)",
-            "password": hash_password("sneha123"),
-            "role": "Admin",
-        },
-        "demo@user.com": {
-            "name": "Demo Candidate",
-            "password": hash_password("user123"),
-            "role": "Candidate",
-        },
-    }
+def init_db():
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            user_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            password TEXT NOT NULL,
+            role TEXT NOT NULL
+        )
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS analysis_records (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            candidate_name TEXT,
+            email TEXT,
+            mobile TEXT,
+            degree TEXT,
+            top_role TEXT,
+            ats_score INTEGER,
+            skills TEXT,
+            timestamp TEXT
+        )
+        """
+    )
+    # Seed default accounts if they do not exist
+    cursor.execute(
+        "INSERT OR IGNORE INTO users (user_id, name, password, role) VALUES (?, ?, ?, ?)",
+        ("admin", "Sneha Bhusari (Admin)", hash_password("sneha123"), "Admin"),
+    )
+    cursor.execute(
+        "INSERT OR IGNORE INTO users (user_id, name, password, role) VALUES (?, ?, ?, ?)",
+        ("demo@user.com", "Demo Candidate", hash_password("user123"), "Candidate"),
+    )
+    conn.commit()
+    conn.close()
 
+
+def get_user(user_id):
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("SELECT user_id, name, password, role FROM users WHERE user_id = ?", (user_id,))
+    row = cursor.fetchone()
+    conn.close()
+    if row:
+        return {"id": row[0], "name": row[1], "password": row[2], "role": row[3]}
+    return None
+
+
+def create_user(user_id, name, password, role="Candidate"):
+    if get_user(user_id):
+        return False
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute(
+        "INSERT INTO users (user_id, name, password, role) VALUES (?, ?, ?, ?)",
+        (user_id, name, hash_password(password), role),
+    )
+    conn.commit()
+    conn.close()
+    return True
+
+
+def save_analysis_record(name, email, mobile, degree, top_role, ats_score, skills):
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        INSERT INTO analysis_records (candidate_name, email, mobile, degree, top_role, ats_score, skills, timestamp)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            name,
+            email,
+            mobile,
+            degree,
+            top_role,
+            ats_score,
+            ", ".join(skills),
+            datetime.now().strftime("%Y-%m-%d %H:%M"),
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+
+def fetch_all_records():
+    conn = sqlite3.connect(DB_FILE)
+    df = pd.read_sql_query(
+        "SELECT candidate_name AS Name, email AS Email, top_role AS 'Top Role', ats_score AS 'ATS Score (%)', timestamp AS 'Analyzed On' FROM analysis_records ORDER BY id DESC",
+        conn,
+    )
+    conn.close()
+    return df
+
+
+# Initialize SQLite database on startup
+init_db()
+
+# Initialize Session State
 if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
 if "current_user" not in st.session_state:
@@ -44,8 +136,8 @@ if "ui_theme" not in st.session_state:
     st.session_state.ui_theme = "Ocean Light"
 if "ats_threshold" not in st.session_state:
     st.session_state.ats_threshold = 75
-if "enable_effects" not in st.session_state:
-    st.session_state.enable_effects = True
+if "last_saved_key" not in st.session_state:
+    st.session_state.last_saved_key = ""
 
 
 def apply_dynamic_theme():
@@ -93,18 +185,6 @@ def apply_dynamic_theme():
             color: #e2e8f0;
             margin: 6px 0 0 0;
             font-size: 0.98rem;
-        }}
-        .stat-card {{
-            background: {card_bg};
-            border: 1px solid {border_col};
-            border-radius: 14px;
-            padding: 16px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.06);
-            transition: transform 0.25s ease, box-shadow 0.25s ease;
-        }}
-        .stat-card:hover {{
-            transform: translateY(-4px);
-            box-shadow: 0 10px 22px rgba(0,0,0,0.12);
         }}
         .skill-pill {{
             display: inline-block;
@@ -180,7 +260,7 @@ def auth_screen():
         """
         <div class="hero-banner" style="text-align: center;">
             <h1>AI Resume Analyzer & Recruitment Portal 🔐</h1>
-            <p>Interactive ATS Screening, JD Matching & Smart Role Analytics</p>
+            <p>Persistent Account Access • ATS Screening • Smart Role Analytics</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -192,14 +272,14 @@ def auth_screen():
 
         with tab_login:
             login_id = st.text_input("Email or Username", placeholder="e.g., demo@user.com or admin")
-            login_pass = st.text_input("Password", type="password", placeholder="Enter password")
+            login_pass = st.text_input("Password", type="password", placeholder="Enter your password")
 
             if st.button("Login", use_container_width=True):
-                user_record = st.session_state.users_db.get(login_id.strip())
+                user_record = get_user(login_id.strip())
                 if user_record and user_record["password"] == hash_password(login_pass):
                     st.session_state.logged_in = True
                     st.session_state.current_user = {
-                        "id": login_id.strip(),
+                        "id": user_record["id"],
                         "name": user_record["name"],
                         "role": user_record["role"],
                     }
@@ -209,7 +289,7 @@ def auth_screen():
                 else:
                     st.error("Invalid Username/Email or Password.")
 
-            st.caption("💡 **Quick Test Credentials:**")
+            st.caption("💡 **Default Demo Credentials:**")
             st.caption("• Candidate: `demo@user.com` / `user123`")
             st.caption("• Recruiter Admin: `admin` / `sneha123`")
 
@@ -225,15 +305,10 @@ def auth_screen():
                     st.warning("Please fill in all fields.")
                 elif new_pass != confirm_pass:
                     st.error("Passwords do not match!")
-                elif clean_email in st.session_state.users_db:
-                    st.error("An account with this email already exists. Please login.")
+                elif not create_user(clean_email, new_name.strip(), new_pass):
+                    st.error("An account with this email already exists. Please sign in on the Login tab.")
                 else:
-                    st.session_state.users_db[clean_email] = {
-                        "name": new_name.strip(),
-                        "password": hash_password(new_pass),
-                        "role": "Candidate",
-                    }
-                    st.success("Account created successfully! Switch to the Login tab to sign in.")
+                    st.success("Account saved permanently! Switch to the Login tab to sign in.")
 
 
 def run():
@@ -271,7 +346,6 @@ def run():
 
     choice = st.sidebar.selectbox("Go to Section:", activities)
 
-    # Interactive Settings Expander in Sidebar
     with st.sidebar.expander("⚙️ Workspace Settings", expanded=False):
         st.session_state.ui_theme = st.selectbox(
             "🎨 Dashboard Theme",
@@ -285,20 +359,15 @@ def run():
             value=st.session_state.ats_threshold,
             step=5,
         )
-        st.session_state.enable_effects = st.toggle(
-            "✨ Celebration Animations",
-            value=st.session_state.enable_effects,
-        )
-        if st.button("Apply Visual Settings", use_container_width=True):
+        if st.button("Apply Settings", use_container_width=True):
             st.rerun()
 
     st.sidebar.markdown("---")
     st.sidebar.markdown("<b>Built with 🤍 by Sneha Bhusari</b>", unsafe_allow_html=True)
     st.sidebar.markdown(
-        '<p>ATS Engine Status: <span style="color:green;font-weight:bold;">Online</span></p>',
+        '<p>Database: <span style="color:green;font-weight:bold;">SQLite Connected</span></p>',
         unsafe_allow_html=True,
     )
-    st.sidebar.markdown("<p>Processed Records: <b>1,482</b></p>", unsafe_allow_html=True)
 
     if choice == "User Portal":
         st.subheader("📂 Candidate Zone — Upload Resume & Target Job Description")
@@ -328,9 +397,9 @@ def run():
                         jd_text = jd_file.read().decode("utf-8", errors="ignore")
 
         if uploaded_file is not None:
-            with st.spinner("🔍 Running ATS Deep-Scan & Interactive Role Matching..."):
+            with st.spinner("🔍 Running ATS Deep-Scan & Role Matching..."):
                 resume_text, total_pages = extract_pdf_text(uploaded_file)
-                time.sleep(0.8)
+                time.sleep(0.6)
 
             if not resume_text.strip():
                 st.error("Could not extract text from this PDF. Please upload a text-based PDF (not a scanned image).")
@@ -419,12 +488,22 @@ def run():
             else:
                 calculated_score = base_ats_score
 
-            if calculated_score >= st.session_state.ats_threshold and st.session_state.enable_effects:
-                st.balloons()
+            # Save record to SQLite once per unique file + score combination
+            record_key = f"{uploaded_file.name}_{calculated_score}"
+            if st.session_state.last_saved_key != record_key:
+                save_analysis_record(
+                    extracted_name,
+                    extracted_email,
+                    extracted_mobile,
+                    extracted_degree,
+                    best_role,
+                    calculated_score,
+                    extracted_skills,
+                )
+                st.session_state.last_saved_key = record_key
 
             st.success(f"✅ Analysis Ready for **{extracted_name}** | Best Fit: **{best_role} ({best_score}%)**")
 
-            # Top Interactive KPI Strip
             kpi1, kpi2, kpi3, kpi4 = st.columns(4)
             kpi1.metric("Overall ATS Score", f"{calculated_score}%", delta=f"Target: {st.session_state.ats_threshold}%")
             kpi2.metric("Skills Detected", f"{len(extracted_skills)}", delta="Verified Tokens")
@@ -435,7 +514,6 @@ def run():
                 delta="Targeted" if jd_match_score is not None else "No JD Uploaded",
             )
 
-            # Interactive Tabbed Workspace
             tab1, tab2, tab3, tab4 = st.tabs([
                 "📊 Overview & Role Fit",
                 "🛠️ Skills & JD Gap Analysis",
@@ -584,7 +662,7 @@ def run():
     elif choice == "About":
         st.subheader("About the AI Resume Analyzer Application")
         st.write(
-            "This is a dynamic AI-powered Resume Analyzer built using Python and Streamlit. It parses candidate profiles, evaluates skill competencies, calculates profile matching scores against Job Descriptions, and provides custom learning recommendations."
+            "This is a dynamic AI-powered Resume Analyzer built using Python, Streamlit, and SQLite. It parses candidate profiles, evaluates skill competencies, calculates profile matching scores against Job Descriptions, and provides custom learning recommendations."
         )
 
     elif choice == "Admin Dashboard":
@@ -593,9 +671,16 @@ def run():
             st.stop()
 
         st.subheader("Enterprise Recruitment Analytics Dashboard 📊")
-        st.info("Visualizing Analytics Data for Received Corporate Applications")
-        st.markdown("### Applications Domain Intake Trends")
+        st.info("Live SQLite Database Records & Recruitment Intake Analytics")
 
+        records_df = fetch_all_records()
+        if not records_df.empty:
+            st.markdown("### 📋 Saved Candidate Evaluations (SQLite)")
+            st.dataframe(records_df, use_container_width=True)
+        else:
+            st.caption("No candidate resumes analyzed yet in this database instance. Upload a resume in the User Portal to populate live records.")
+
+        st.markdown("### Applications Domain Intake Trends")
         fields_data = ["Data Science", "Web Development", "Android App", "UI/UX Design"]
         count_data = list(range(15, 55, 10))
 

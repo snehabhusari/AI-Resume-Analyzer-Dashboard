@@ -24,22 +24,110 @@ st.set_page_config(
 
 THEMES = {
     "Ocean Light": {
-        "bg": "#F8FAFC",
+        "bg": "#F4F8FB",
         "card": "#FFFFFF",
         "text": "#0F172A",
+        "subtext": "#475569",
         "accent": "#0284C7",
-        "badge_bg": "#E0F2FE",
-        "badge_text": "#0369A1",
+        "gradient": "linear-gradient(120deg, #0F172A 0%, #0284C7 100%)",
+        "border": "#CBD5E1",
     },
-    "Slate Dark": {
-        "bg": "#0F172A",
+    "Royal Lavender": {
+        "bg": "#F7F4FF",
+        "card": "#FFFFFF",
+        "text": "#1E1B4B",
+        "subtext": "#4C1D95",
+        "accent": "#7C3AED",
+        "gradient": "linear-gradient(120deg, #1E1B4B 0%, #7C3AED 100%)",
+        "border": "#DDD6FE",
+    },
+    "Midnight Slate": {
+        "bg": "#0B1120",
         "card": "#1E293B",
         "text": "#F8FAFC",
+        "subtext": "#CBD5E1",
         "accent": "#38BDF8",
-        "badge_bg": "#1E3A5F",
-        "badge_text": "#BAE6FD",
+        "gradient": "linear-gradient(120deg, #020617 0%, #0369A1 100%)",
+        "border": "#334155",
     },
 }
+
+UI_TEXT = {
+    "English": {
+        "upload_header": "Upload Resume & Target Job Description",
+        "upload_resume": "1. Upload Resume (PDF)",
+        "upload_help": "Upload a text-based PDF resume for ATS and skill extraction.",
+        "jd_radio": "2. Target Job Description (Optional)",
+        "jd_paste": "Paste Job Description",
+        "jd_placeholder": "Paste target job description or key skills list here...",
+        "jd_upload": "Upload JD File (PDF/TXT)",
+        "empty_info": "Upload a PDF resume above to start ATS scoring, role fit analysis, and JD skill gap detection.",
+        "analysis_ready": "Analysis ready for **{name}** — Top Role Match: **{role} ({pct}%)**",
+        "tab_overview": "Overview & Role Fit",
+        "tab_skills": "Skills & Languages",
+        "tab_export": "Workflow & Export",
+        "tab_interview": "Interview Prep",
+        "candidate_details": "Candidate Details",
+        "threshold_status": "Threshold Status",
+        "role_breakdown": "Role Match Breakdown",
+        "meets_thresh": "Meets threshold ({thresh}%).",
+        "below_thresh": "Below threshold ({thresh}%). Add missing JD keywords to improve fit.",
+        "detected_skills": "Detected Skills",
+        "skills_caption": "Edit or add skills to recalculate role fit, JD match, and ATS score:",
+        "add_skill_ph": "Type skill & press Enter (e.g., Flask, Docker, AWS)",
+        "detected_langs": "Detected Languages",
+        "langs_caption": "Detected or spoken languages (editable):",
+        "add_lang_ph": "Type language & press Enter",
+        "jd_gap": "JD Skill Gap",
+        "jd_empty": "Paste or upload a Target Job Description to view matched and missing skills.",
+        "jd_no_skills": "No recognizable technical skills were detected in the provided Job Description.",
+        "export_header": "Save & Export Screening Report",
+        "save_btn": "Save Result to SQLite Database",
+        "save_ok": "Screening record saved to SQLite.",
+        "interview_header": "Tailored Interview Questions",
+        "interview_empty": "Add or detect skills to generate tailored interview questions.",
+    },
+    "Hinglish": {
+        "upload_header": "Resume aur Target Job Description Upload Karein",
+        "upload_resume": "1. Resume Upload Karein (PDF)",
+        "upload_help": "ATS scoring aur skill extraction ke liye text-based PDF resume upload karein.",
+        "jd_radio": "2. Target Job Description (Optional)",
+        "jd_paste": "Job Description Paste Karein",
+        "jd_placeholder": "Target job description ya required skills yahan paste karein...",
+        "jd_upload": "JD File Upload Karein (PDF/TXT)",
+        "empty_info": "ATS score, role fit aur JD skill gap dekhne ke liye upar PDF resume upload karein.",
+        "analysis_ready": "**{name}** ka analysis taiyaar hai — Top Role Match: **{role} ({pct}%)**",
+        "tab_overview": "Overview & Role Fit",
+        "tab_skills": "Skills & Languages",
+        "tab_export": "Workflow & Export",
+        "tab_interview": "Interview Prep",
+        "candidate_details": "Candidate Details",
+        "threshold_status": "Threshold Status",
+        "role_breakdown": "Role Match Breakdown",
+        "meets_thresh": "Target threshold ({thresh}%) poora ho raha hai.",
+        "below_thresh": "Target threshold ({thresh}%) se kam hai. Score badhane ke liye missing JD keywords jodein.",
+        "detected_skills": "Detected Skills",
+        "skills_caption": "Role fit aur ATS score recalculate karne ke liye skills edit ya add karein:",
+        "add_skill_ph": "Skill likhein aur Enter dabayein (jaise: Flask, Docker, AWS)",
+        "detected_langs": "Detected Languages",
+        "langs_caption": "Resume mein mili hui bhashayein (editable):",
+        "add_lang_ph": "Language likhein aur Enter dabayein",
+        "jd_gap": "JD Skill Gap",
+        "jd_empty": "Matched aur missing skills dekhne ke liye upar Job Description paste ya upload karein.",
+        "jd_no_skills": "Diye gaye Job Description mein koi technical skill match nahi hui.",
+        "export_header": "Screening Report Save aur Export Karein",
+        "save_btn": "Result SQLite Database Mein Save Karein",
+        "save_ok": "Screening record SQLite mein save ho gaya hai.",
+        "interview_header": "Tailored Interview Questions",
+        "interview_empty": "Interview questions generate karne ke liye pehle skills detect ya add karein.",
+    },
+}
+
+
+def tr(key: str, **kwargs) -> str:
+  lang = st.session_state.get("interface_lang", "English")
+  text = UI_TEXT.get(lang, UI_TEXT["English"]).get(key, key)
+  return text.format(**kwargs) if kwargs else text
 
 
 def apply_theme(theme_name: str):
@@ -51,22 +139,38 @@ def apply_theme(theme_name: str):
             background-color: {t["bg"]};
             color: {t["text"]};
         }}
-        .metric-card {{
-            background: {t["card"]};
-            border: 1px solid #E2E8F0;
-            border-radius: 12px;
-            padding: 16px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+        .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4 {{
+            color: {t["text"]};
         }}
-        .skill-chip {{
-            display: inline-block;
-            background: {t["badge_bg"]};
-            color: {t["badge_text"]};
-            padding: 4px 10px;
-            border-radius: 999px;
-            font-size: 0.85rem;
+        .hero-card {{
+            background: {t["gradient"]};
+            padding: 20px 26px;
+            border-radius: 14px;
+            margin-bottom: 18px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+        }}
+        .hero-card h1 {{
+            color: #FFFFFF !important;
+            margin: 0;
+            font-size: 1.8rem;
+            font-weight: 700;
+        }}
+        .hero-card p {{
+            color: #E2E8F0 !important;
+            margin: 6px 0 0 0;
+            font-size: 0.95rem;
+        }}
+        div[data-testid="stMetric"] {{
+            background-color: {t["card"]};
+            border: 1px solid {t["border"]};
+            padding: 14px 16px;
+            border-radius: 12px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+        }}
+        div.stButton > button {{
+            border-radius: 8px;
             font-weight: 600;
-            margin: 3px 4px 3px 0;
+            border: 1px solid {t["accent"]};
         }}
         </style>
         """,
@@ -637,6 +741,8 @@ if "languages" not in st.session_state:
   st.session_state.languages = []
 if "last_file_key" not in st.session_state:
   st.session_state.last_file_key = None
+if "interface_lang" not in st.session_state:
+  st.session_state.interface_lang = "English"
 
 # ==========================================
 # SIDEBAR: ACCOUNT & WORKSPACE SETTINGS
@@ -681,7 +787,11 @@ with st.sidebar:
   selected_portal = st.selectbox("Navigation", portal_options)
 
   with st.expander("Workspace & Language Settings", expanded=True):
-    interface_lang = st.selectbox("Interface Language", ["English"], index=0)
+    st.session_state.interface_lang = st.selectbox(
+        "Interface Language",
+        ["English", "Hinglish"],
+        index=["English", "Hinglish"].index(st.session_state.interface_lang),
+    )
     selected_theme = st.selectbox("Theme", list(THEMES.keys()), index=0)
     ats_threshold = st.slider(
         "ATS Shortlist Threshold (%)",
@@ -698,12 +808,14 @@ apply_theme(selected_theme)
 # ==========================================
 # MAIN HEADER
 # ==========================================
-st.title("AI Resume Analyzer & Recruitment Dashboard")
-st.caption(
-    f"Mode: **{st.session_state.user['username']}**"
-    f" ({st.session_state.user['role']}) • "
-    f"Language: **{interface_lang}** • "
-    f"Target ATS: **{ats_threshold}%**"
+st.markdown(
+    f"""
+    <div class="hero-card">
+        <h1>AI Resume Analyzer & Recruitment Dashboard</h1>
+        <p>Mode: <b>{st.session_state.user['username']}</b> ({st.session_state.user['role']}) • Language: <b>{st.session_state.interface_lang}</b> • Theme: <b>{selected_theme}</b> • Target ATS: <b>{ats_threshold}%</b></p>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
 if selected_portal == "Admin Analytics":
@@ -722,35 +834,31 @@ if selected_portal == "Admin Analytics":
 # ==========================================
 # UPLOAD RESUME & TARGET JOB DESCRIPTION
 # ==========================================
-st.subheader("Upload Resume & Target Job Description")
+st.subheader(tr("upload_header"))
 col_res, col_jd = st.columns(2)
 
 with col_res:
   uploaded_resume = st.file_uploader(
-      "1. Upload Resume (PDF)",
+      tr("upload_resume"),
       type=["pdf"],
-      help="Upload a text-based PDF resume for ATS and skill extraction.",
+      help=tr("upload_help"),
   )
 
 with col_jd:
   jd_mode = st.radio(
-      "2. Target Job Description (Optional)",
+      tr("jd_radio"),
       ["Paste JD Text", "Upload JD File (PDF/TXT)"],
       horizontal=True,
   )
   jd_text = ""
   if jd_mode == "Paste JD Text":
     jd_text = st.text_area(
-        "Paste Job Description",
+        tr("jd_paste"),
         height=180,
-        placeholder=(
-            "Paste target job description or key skills list here..."
-        ),
+        placeholder=tr("jd_placeholder"),
     )
   else:
-    uploaded_jd = st.file_uploader(
-        "Upload JD File (PDF/TXT)", type=["pdf", "txt"]
-    )
+    uploaded_jd = st.file_uploader(tr("jd_upload"), type=["pdf", "txt"])
     if uploaded_jd is not None:
       if uploaded_jd.name.lower().endswith(".pdf"):
         jd_text, _ = read_uploaded_pdf(uploaded_jd.read())
@@ -758,10 +866,7 @@ with col_jd:
         jd_text = uploaded_jd.read().decode("utf-8", errors="ignore")
 
 if uploaded_resume is None:
-  st.info(
-      "Upload a PDF resume above to start ATS scoring, role fit analysis, and"
-      " JD skill gap detection."
-  )
+  st.info(tr("empty_info"))
   st.stop()
 
 # Parse resume once per newly uploaded file
@@ -801,8 +906,12 @@ ats_score = compute_ats_score(
 )
 
 st.success(
-    f"Analysis ready for **{meta['name'].upper()}** — Top Role Match:"
-    f" **{top_role_name} ({top_role_pct}%)**"
+    tr(
+        "analysis_ready",
+        name=meta["name"].upper(),
+        role=top_role_name,
+        pct=top_role_pct,
+    )
 )
 
 # ==========================================
@@ -818,17 +927,17 @@ m4.metric("JD Match", f"{jd_match_pct}%")
 # NAVIGATION TABS
 # ==========================================
 tab_overview, tab_skills, tab_export, tab_interview = st.tabs([
-    "Overview & Role Fit",
-    "Skills & Languages",
-    "Workflow & Export",
-    "Interview Prep",
+    tr("tab_overview"),
+    tr("tab_skills"),
+    tr("tab_export"),
+    tr("tab_interview"),
 ])
 
 # ---------- TAB 1: OVERVIEW & ROLE FIT ----------
 with tab_overview:
   c_left, c_right = st.columns([1, 1.3])
   with c_left:
-    st.subheader("Candidate Details")
+    st.subheader(tr("candidate_details"))
     st.write(f"**Name:** {meta['name'].upper()}")
     st.write(f"**Email:** {meta['email']}")
     st.write(f"**Phone:** {meta['phone']}")
@@ -836,28 +945,23 @@ with tab_overview:
     st.write(f"**Languages:** {', '.join(active_languages)}")
     st.write(f"**Pages:** {page_count}")
 
-    st.subheader("Threshold Status")
+    st.subheader(tr("threshold_status"))
     st.progress(ats_score / 100)
     if ats_score >= ats_threshold:
-      st.success(f"Meets threshold ({ats_threshold}%).")
+      st.success(tr("meets_thresh", thresh=ats_threshold))
     else:
-      st.warning(
-          f"Below threshold ({ats_threshold}%). Add missing JD keywords to"
-          " improve fit."
-      )
+      st.warning(tr("below_thresh", thresh=ats_threshold))
 
   with c_right:
-    st.subheader("Role Match Breakdown")
+    st.subheader(tr("role_breakdown"))
     for role, pct in role_scores.items():
       st.write(f"**{role}:** {pct}%")
       st.progress(pct / 100)
 
 # ---------- TAB 2: SKILLS & LANGUAGES ----------
 with tab_skills:
-  st.subheader("Detected Skills")
-  st.caption(
-      "Edit or add skills to recalculate role fit, JD match, and ATS score:"
-  )
+  st.subheader(tr("detected_skills"))
+  st.caption(tr("skills_caption"))
 
   if active_skills:
     cols = st.columns(6)
@@ -868,7 +972,7 @@ with tab_skills:
 
   new_skill_input = st.text_input(
       "Add Skill",
-      placeholder="Type skill & press Enter (e.g., Flask, Docker, AWS)",
+      placeholder=tr("add_skill_ph"),
       key="add_skill_box",
   )
   if new_skill_input.strip():
@@ -887,8 +991,8 @@ with tab_skills:
       st.write(f"**{cat_name}:** {', '.join(matched_in_cat)}")
 
   st.markdown("---")
-  st.subheader("Detected Languages")
-  st.caption("Detected or spoken languages (editable):")
+  st.subheader(tr("detected_langs"))
+  st.caption(tr("langs_caption"))
   if active_languages:
     l_cols = st.columns(6)
     for idx, lg in enumerate(list(active_languages)):
@@ -898,7 +1002,7 @@ with tab_skills:
 
   new_lang_input = st.text_input(
       "Add Language",
-      placeholder="Type language & press Enter",
+      placeholder=tr("add_lang_ph"),
       key="add_lang_box",
   )
   if new_lang_input.strip():
@@ -908,11 +1012,11 @@ with tab_skills:
       st.rerun()
 
   st.markdown("---")
-  st.subheader("JD Skill Gap")
+  st.subheader(tr("jd_gap"))
   if not jd_text.strip():
-    st.info("Paste or upload a Target Job Description to view matched and missing skills.")
+    st.info(tr("jd_empty"))
   elif not jd_required_skills:
-    st.warning("No recognizable technical skills were detected in the provided Job Description.")
+    st.warning(tr("jd_no_skills"))
   else:
     g1, g2 = st.columns(2)
     with g1:
@@ -928,7 +1032,7 @@ with tab_skills:
 
 # ---------- TAB 3: WORKFLOW & EXPORT ----------
 with tab_export:
-  st.subheader("Save & Export Screening Report")
+  st.subheader(tr("export_header"))
   report_payload = {
       "candidate": meta,
       "ats_score": ats_score,
@@ -945,7 +1049,7 @@ with tab_export:
 
   col_save, col_dl1, col_dl2 = st.columns(3)
   with col_save:
-    if st.button("Save Result to SQLite Database", use_container_width=True):
+    if st.button(tr("save_btn"), use_container_width=True):
       log_analysis(
           st.session_state.user["username"],
           meta["name"],
@@ -953,7 +1057,7 @@ with tab_export:
           jd_match_pct,
           top_role_name,
       )
-      st.success("Screening record saved to SQLite.")
+      st.success(tr("save_ok"))
 
   with col_dl1:
     st.download_button(
@@ -985,10 +1089,10 @@ with tab_export:
 
 # ---------- TAB 4: INTERVIEW PREP ----------
 with tab_interview:
-  st.subheader("Tailored Interview Questions")
+  st.subheader(tr("interview_header"))
   focus_skills = (matched_jd_skills or active_skills)[:6]
   if not focus_skills:
-    st.info("Add or detect skills to generate tailored interview questions.")
+    st.info(tr("interview_empty"))
   else:
     question_bank = {
         "Python": "Explain how Python manages memory and the difference between a list, tuple, and generator.",

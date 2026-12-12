@@ -336,8 +336,7 @@ CANONICAL_DISPLAY_MAP.update({
     "software engineering": "Software Engineering",
     "software development": "Software Development",
     "communication skills": "Communication Skills",
-}
-
+})
 ROLE_PROFILES = {
     "Full-Stack Web Developer": {
         "HTML5",

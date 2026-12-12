@@ -438,4 +438,4 @@ def run():
         st.session_state.ui_theme = st.selectbox(
             "Theme",
             ["Ocean Light", "Royal Lavender", "Dark Cyber"],
-            index=["Ocean Light", "Royal Lavender",
+            index=["Ocean Light", "Royal Lavender"],

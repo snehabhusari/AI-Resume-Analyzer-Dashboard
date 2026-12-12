@@ -131,8 +131,7 @@ def run():
                 else:
                     st.progress(0.50, text="Data Science & AI Role: 50% Fit")
                     st.progress(0.85, text="Full-Stack Web Developer: 85% Fit")
-            
-          with col2:
+            with col2:
                 st.subheader("**AI ATS Compatibility Rating 📈**")
 
                 # Dynamic Multi-Factor ATS Score Calculation

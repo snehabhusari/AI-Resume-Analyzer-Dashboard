@@ -1,3 +1,4 @@
+import hashlib
 import io
 import re
 import time
@@ -40,6 +41,31 @@ st.markdown(
 )
 
 
+def hash_password(password):
+    return hashlib.sha256(str.encode(password)).hexdigest()
+
+
+# Initialize Session State for Authentication
+if "users_db" not in st.session_state:
+    st.session_state.users_db = {
+        "admin": {
+            "name": "Sneha Bhusari (Admin)",
+            "password": hash_password("sneha123"),
+            "role": "Admin",
+        },
+        "demo@user.com": {
+            "name": "Demo Candidate",
+            "password": hash_password("user123"),
+            "role": "Candidate",
+        },
+    }
+
+if "logged_in" not in st.session_state:
+    st.session_state.logged_in = False
+if "current_user" not in st.session_state:
+    st.session_state.current_user = None
+
+
 def extract_pdf_text(uploaded_file):
     resource_manager = PDFResourceManager()
     fake_file_handle = io.StringIO()
@@ -68,20 +94,99 @@ SKILL_CATEGORIES = {
     "Backend & APIs": ["Flask", "FastAPI", "Django", "REST API", "GraphQL"],
     "Data & AI": ["Machine Learning", "Data Science", "Pandas", "NumPy", "Matplotlib", "Deep Learning", "NLP"],
     "Database & Core CS": ["SQL", "MySQL", "PostgreSQL", "MongoDB", "DBMS", "Data Structures", "Algorithms", "Operating System", "Computer Networks", "OOP"],
-    "Tools & Cloud": ["Git", "GitHub", "Linux", "Cloud Computing", "AWS", "Docker", "Kubernetes", "Render", "Android"]
+    "Tools & Cloud": ["Git", "GitHub", "Linux", "Cloud Computing", "AWS", "Docker", "Kubernetes", "Render", "Android"],
 }
 
 ALL_MASTER_SKILLS = [skill for skills in SKILL_CATEGORIES.values() for skill in skills]
 
 
+def auth_screen():
+    st.markdown(
+        "<h1 style='text-align: center; color: #021659;'>AI Resume Analyzer & Recruitment Portal 🔐</h1>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        "<p style='text-align: center; color: #333;'>Sign in to analyze resumes, match Job Descriptions, or access the Recruiter Admin Dashboard.</p>",
+        unsafe_allow_html=True,
+    )
+
+    col_left, col_center, col_right = st.columns([1, 1.4, 1])
+    with col_center:
+        tab_login, tab_signup = st.tabs(["🔑 Login", "📝 Create Account"])
+
+        with tab_login:
+            login_id = st.text_input("Email or Username", placeholder="e.g., demo@user.com or admin")
+            login_pass = st.text_input("Password", type="password", placeholder="Enter password")
+
+            if st.button("Login", use_container_width=True):
+                user_record = st.session_state.users_db.get(login_id.strip())
+                if user_record and user_record["password"] == hash_password(login_pass):
+                    st.session_state.logged_in = True
+                    st.session_state.current_user = {
+                        "id": login_id.strip(),
+                        "name": user_record["name"],
+                        "role": user_record["role"],
+                    }
+                    st.success(f"Welcome back, {user_record['name']}!")
+                    time.sleep(0.6)
+                    st.rerun()
+                else:
+                    st.error("Invalid Username/Email or Password.")
+
+            st.caption("💡 **Quick Test Credentials:**")
+            st.caption("• Candidate: `demo@user.com` / `user123`")
+            st.caption("• Recruiter Admin: `admin` / `sneha123`")
+
+        with tab_signup:
+            new_name = st.text_input("Full Name", placeholder="e.g., Sneha Bhusari")
+            new_email = st.text_input("Email Address", placeholder="e.g., sneha@example.com")
+            new_pass = st.text_input("Create Password", type="password", key="signup_pass")
+            confirm_pass = st.text_input("Confirm Password", type="password", key="signup_confirm")
+
+            if st.button("Register Account", use_container_width=True):
+                clean_email = new_email.strip()
+                if not new_name.strip() or not clean_email or not new_pass:
+                    st.warning("Please fill in all fields.")
+                elif new_pass != confirm_pass:
+                    st.error("Passwords do not match!")
+                elif clean_email in st.session_state.users_db:
+                    st.error("An account with this email already exists. Please login.")
+                else:
+                    st.session_state.users_db[clean_email] = {
+                        "name": new_name.strip(),
+                        "password": hash_password(new_pass),
+                        "role": "Candidate",
+                    }
+                    st.success("Account created successfully! Switch to the Login tab to sign in.")
+
+
 def run():
+    if not st.session_state.logged_in:
+        auth_screen()
+        return
+
+    user = st.session_state.current_user
+
     st.markdown(
         "<h1 style='text-align: center; color: #021659;'>AI Resume Analyzer & Recruitment Dashboard 🤖</h1>",
         unsafe_allow_html=True,
     )
-    st.sidebar.markdown("# Choose Something...")
 
-    activities = ["User Portal", "Feedback", "About", "Admin Dashboard"]
+    st.sidebar.markdown(f"### 👋 Welcome, {user['name']}")
+    st.sidebar.markdown(f"**Role:** `{user['role']}`")
+    if st.sidebar.button("🚪 Logout", use_container_width=True):
+        st.session_state.logged_in = False
+        st.session_state.current_user = None
+        st.rerun()
+
+    st.sidebar.markdown("---")
+    st.sidebar.markdown("# Navigation")
+
+    if user["role"] == "Admin":
+        activities = ["Admin Dashboard", "User Portal", "Feedback", "About"]
+    else:
+        activities = ["User Portal", "Feedback", "About"]
+
     choice = st.sidebar.selectbox("Choose among the given options:", activities)
     st.sidebar.markdown("<b>Built with 🤍 by Sneha Bhusari</b>", unsafe_allow_html=True)
     st.sidebar.markdown(
@@ -337,8 +442,8 @@ def run():
 
     elif choice == "Feedback":
         st.subheader("User Feedback Portal 📝")
-        feed_name = st.text_input("Your Name")
-        feed_email = st.text_input("Your Email")
+        feed_name = st.text_input("Your Name", value=user["name"])
+        feed_email = st.text_input("Your Email", value=user["id"] if "@" in user["id"] else "")
         feed_score = st.slider("Rate your experience (1 to 5)", 1, 5, 5)
         comments = st.text_area("Your Comments/Suggestions")
         if st.button("Submit Feedback"):
@@ -354,6 +459,10 @@ def run():
         )
 
     elif choice == "Admin Dashboard":
+        if user["role"] != "Admin":
+            st.error("Access Denied: Admin privileges required.")
+            st.stop()
+
         st.subheader("Enterprise Recruitment Analytics Dashboard 📊")
         st.info("Visualizing Analytics Data for Received Corporate Applications")
         st.markdown("### Applications Domain Intake Trends")

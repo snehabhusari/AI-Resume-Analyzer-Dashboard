@@ -38,8 +38,7 @@ st.markdown("""
     </style>
     """, unsafe_allow_html=True)
 
-# Text extraction function from actual PDF
-extract_pdf_text(uploaded_file):
+
 
 # Text extraction function from actual PDF
 def extract_pdf_text(uploaded_file):
@@ -133,24 +132,25 @@ def run():
                     st.progress(0.50, text="Data Science & AI Role: 50% Fit")
                     st.progress(0.85, text="Full-Stack Web Developer: 85% Fit")
             
-            with col2:
+          with col2:
                 st.subheader("**AI ATS Compatibility Rating 📈**")
-               # Dynamic Multi-Factor ATS Score Calculation
+
+                # Dynamic Multi-Factor ATS Score Calculation
                 skill_score = min(len(extracted_skills) * 4, 60)
                 contact_score = (10 if extracted_email != "Not Found in PDF" else 0) + \
                                 (10 if extracted_mobile != "Not Found in PDF" else 0)
                 degree_score = 10 if extracted_degree != "Not Mentioned" else 0
-                
+
                 sections = ["experience", "projects", "internship", "certifications", "education"]
                 found_sections = sum(1 for sec in sections if sec in resume_text.lower())
                 section_score = min(found_sections * 2, 10)
-                
+
                 calculated_score = skill_score + contact_score + degree_score + section_score
+
                 st.metric(label="Resume Match Score Index", value=f"{calculated_score}%", delta="Excellent Compatibility")
-                
                 st.write("ATS Compatibility Progress:")
                 st.progress(calculated_score / 100.0)
-                
+
                 if calculated_score > 75:
                     st.info("Candidate Framework Level: Advanced Professional / Strong Fresher")
                 else:

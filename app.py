@@ -830,27 +830,10 @@ if selected_portal == "Admin Analytics":
   else:
     st.dataframe(df_logs, use_container_width=True)
   st.stop()
+
 # ==========================================
 # UPLOAD RESUME & TARGET JOB DESCRIPTION
 # ==========================================
-SAMPLE_JDS = {
-    "Full-Stack Fresher": (
-        "Looking for an entry-level Full-Stack Web Developer skilled in HTML5, CSS3, "
-        "JavaScript, React, Python, SQL, REST API, and Git/GitHub."
-    ),
-    "Data Analyst": (
-        "Hiring a Junior Data Analyst proficient in Python, SQL, Pandas, NumPy, "
-        "Matplotlib, Data Analysis, and dashboard reporting."
-    ),
-    "Python Backend": (
-        "Seeking a Python Backend Developer with hands-on experience in Python, "
-        "Flask or FastAPI, SQL, PostgreSQL, REST API, Git, and Linux."
-    ),
-}
-
-if "jd_box_text" not in st.session_state:
-  st.session_state.jd_box_text = ""
-
 st.subheader(tr("upload_header"))
 col_res, col_jd = st.columns(2)
 
@@ -872,18 +855,8 @@ with col_jd:
   )
   jd_text = ""
   if jd_mode == "Paste JD Text":
-    p_cols = st.columns(4)
-    p_cols[0].caption("Quick Sample JD:")
-    if p_cols[1].button("Full-Stack", use_container_width=True):
-      st.session_state.jd_box_text = SAMPLE_JDS["Full-Stack Fresher"]
-    if p_cols[2].button("Data Analyst", use_container_width=True):
-      st.session_state.jd_box_text = SAMPLE_JDS["Data Analyst"]
-    if p_cols[3].button("Python Dev", use_container_width=True):
-      st.session_state.jd_box_text = SAMPLE_JDS["Python Backend"]
-
     jd_text = st.text_area(
         tr("jd_paste"),
-        key="jd_box_text",
         height=145,
         placeholder=tr("jd_placeholder"),
     )

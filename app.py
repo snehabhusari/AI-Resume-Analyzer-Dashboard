@@ -7,7 +7,10 @@ from typing import Iterable
 
 import pandas as pd
 import streamlit as st
-from pdfminer.high_level import extract_text
+from pdfminer3.converter import TextConverter
+from pdfminer3.layout import LAParams
+from pdfminer3.pdfinterp import PDFPageInterpreter, PDFResourceManager
+from pdfminer3.pdfpage import PDFPage
 
 # ==========================================
 # PAGE CONFIG & THEME STYLING
@@ -100,7 +103,6 @@ def init_db():
             created_at TEXT
         )
     """)
-  # Seed demo & admin accounts
   cur.execute(
       "INSERT OR IGNORE INTO users (username, email, password, role) VALUES"
       " (?, ?, ?, ?)",
@@ -264,7 +266,6 @@ ALL_KNOWN_SKILLS = [
     skill for skills in SKILL_CATEGORIES.values() for skill in skills
 ]
 
-# Bidirectional alias groups so HTML5 matches HTML, CSS3 matches CSS, JS matches JavaScript, etc.
 SKILL_ALIAS_GROUPS: list[set[str]] = [
     {"html", "html5"},
     {"css", "css3"},
@@ -302,7 +303,6 @@ for _group in SKILL_ALIAS_GROUPS:
   for _item in _group:
     _ALIAS_LOOKUP[_item] = _group
 
-# Canonical display names when extracting from raw/glued JD text
 CANONICAL_DISPLAY_MAP: dict[str, str] = {
     s.lower(): s for s in ALL_KNOWN_SKILLS
 }
@@ -337,6 +337,7 @@ CANONICAL_DISPLAY_MAP.update({
     "software development": "Software Development",
     "communication skills": "Communication Skills",
 })
+
 ROLE_PROFILES = {
     "Full-Stack Web Developer": {
         "HTML5",
@@ -440,13 +441,8 @@ def _expanded_variants(skill: str) -> set[str]:
 
 
 def split_glued_skills_text(raw_text: str) -> str:
-  """
-    Splits concatenated/glued skill strings (e.g., 'cssscikit-learnnltknumpy...')
-    into space-separated tokens so RegEx boundary matching works cleanly.
-    """
   if not raw_text:
     return ""
-  # Sort longest-first so 'scikit-learn' matches before 'c' or 'learn'
   vocabulary = sorted(CANONICAL_DISPLAY_MAP.keys(), key=len, reverse=True)
   processed = raw_text
   for term in vocabulary:
@@ -470,10 +466,8 @@ def extract_skills_from_text(text: str, is_jd: bool = False) -> list[str]:
   found: list[str] = []
   seen_norms: set[str] = set()
 
-  # Longest terms first to avoid partial overlaps (e.g., JavaScript before Java)
   sorted_terms = sorted(CANONICAL_DISPLAY_MAP.keys(), key=len, reverse=True)
   for term in sorted_terms:
-    # Skip single-letter 'c' in noisy JD prose unless isolated
     if term == "c" and is_jd:
       continue
     pattern = rf"(?<![a-z0-9+#]){re.escape(term)}(?![a-z0-9+#])"
@@ -490,10 +484,6 @@ def compute_jd_skill_gap(
     resume_skills: Iterable[str],
     jd_skills: Iterable[str],
 ) -> dict[str, list[str]]:
-  """
-    Computes matched and missing JD skills using bidirectional alias equivalence.
-    For example, HTML5 in resume matches HTML in JD.
-    """
   resume_list = [s.strip() for s in resume_skills if s and s.strip()]
   jd_list = [s.strip() for s in jd_skills if s and s.strip()]
 
@@ -528,7 +518,6 @@ def compute_role_matches(resume_skills: list[str]) -> dict[str, int]:
 
   scores: dict[str, int] = {}
   for role, req_skills in ROLE_PROFILES.items():
-    # Deduplicate alias equivalents within role requirements
     canonical_reqs: list[set[str]] = []
     covered_tokens: set[str] = set()
     for req in req_skills:
@@ -558,7 +547,6 @@ def compute_ats_score(
     has_jd: bool,
 ) -> int:
   score = 0
-  # Section & contact completeness (up to 40 pts)
   if re.search(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", resume_text):
     score += 10
   if re.search(r"(\+?\d[\d\s-]{8,14})", resume_text):
@@ -567,10 +555,8 @@ def compute_ats_score(
     if section in resume_text.lower():
       score += 4
 
-  # Skill depth (up to 30 pts)
   score += min(30, len(resume_skills) * 2)
 
-  # JD alignment or general readiness (up to 30 pts)
   if has_jd:
     score += round((jd_match_pct / 100) * 30)
   else:
@@ -619,9 +605,23 @@ def extract_languages(resume_text: str) -> list[str]:
 
 
 def read_uploaded_pdf(file_bytes: bytes) -> tuple[str, int]:
-  text = extract_text(io.BytesIO(file_bytes))
-  page_count = max(1, text.count("\x0c") + 1)
-  return text, page_count
+  resource_manager = PDFResourceManager()
+  fake_file_handle = io.StringIO()
+  converter = TextConverter(
+      resource_manager, fake_file_handle, laparams=LAParams()
+  )
+  page_interpreter = PDFPageInterpreter(resource_manager, converter)
+
+  fp = io.BytesIO(file_bytes)
+  page_count = 0
+  for page in PDFPage.get_pages(fp, caching=True, check_extractable=True):
+    page_interpreter.process_page(page)
+    page_count += 1
+
+  text = fake_file_handle.getvalue()
+  converter.close()
+  fake_file_handle.close()
+  return text, max(1, page_count)
 
 
 # ==========================================
@@ -859,7 +859,6 @@ with tab_skills:
       "Edit or add skills to recalculate role fit, JD match, and ATS score:"
   )
 
-  # Removable skill pills
   if active_skills:
     cols = st.columns(6)
     for idx, sk in enumerate(list(active_skills)):
@@ -878,7 +877,6 @@ with tab_skills:
       st.session_state.skills.append(clean_sk)
       st.rerun()
 
-  # Categorized breakdown
   st.markdown("---")
   for cat_name, cat_items in SKILL_CATEGORIES.items():
     cat_variants = {v for item in cat_items for v in _expanded_variants(item)}

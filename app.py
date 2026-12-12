@@ -16,36 +16,12 @@ st.set_page_config(
     layout="wide",
 )
 
-st.markdown(
-    """
-    <style>
-    .stApp {
-        background: linear-gradient(135deg, #f0f2f6 0%, #dbe2ef 100%); 
-    }
-    div.stButton > button:hover {
-        transform: scale(1.05);
-        background-color: #007bff;
-        color: white;
-        transition: 0.3s;
-    }
-    div[data-testid="stVerticalBlock"] {
-        background: rgba(255, 255, 255, 0.7);
-        padding: 20px;
-        border-radius: 15px;
-        backdrop-filter: blur(5px);
-        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
 
 def hash_password(password):
     return hashlib.sha256(str.encode(password)).hexdigest()
 
 
-# Initialize Session State for Authentication
+# Initialize Session State for Authentication & Settings
 if "users_db" not in st.session_state:
     st.session_state.users_db = {
         "admin": {
@@ -64,6 +40,104 @@ if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
 if "current_user" not in st.session_state:
     st.session_state.current_user = None
+if "ui_theme" not in st.session_state:
+    st.session_state.ui_theme = "Ocean Light"
+if "ats_threshold" not in st.session_state:
+    st.session_state.ats_threshold = 75
+if "enable_effects" not in st.session_state:
+    st.session_state.enable_effects = True
+
+
+def apply_dynamic_theme():
+    theme = st.session_state.ui_theme
+    if theme == "Dark Cyber":
+        bg_gradient = "linear-gradient(135deg, #0f172a 0%, #1e293b 100%)"
+        card_bg = "rgba(30, 41, 59, 0.85)"
+        text_color = "#f8fafc"
+        accent = "#38bdf8"
+        border_col = "rgba(56, 189, 248, 0.25)"
+    elif theme == "Royal Lavender":
+        bg_gradient = "linear-gradient(135deg, #f3e8ff 0%, #e0e7ff 100%)"
+        card_bg = "rgba(255, 255, 255, 0.82)"
+        text_color = "#1e1b4b"
+        accent = "#7c3aed"
+        border_col = "rgba(124, 58, 237, 0.2)"
+    else:
+        bg_gradient = "linear-gradient(135deg, #f0f4f8 0%, #d9e2ec 100%)"
+        card_bg = "rgba(255, 255, 255, 0.85)"
+        text_color = "#021659"
+        accent = "#007bff"
+        border_col = "rgba(0, 123, 255, 0.2)"
+
+    st.markdown(
+        f"""
+        <style>
+        .stApp {{
+            background: {bg_gradient};
+            color: {text_color};
+        }}
+        .hero-banner {{
+            background: linear-gradient(90deg, #021659 0%, {accent} 100%);
+            padding: 22px 28px;
+            border-radius: 16px;
+            color: white;
+            margin-bottom: 20px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.12);
+        }}
+        .hero-banner h1 {{
+            color: white !important;
+            margin: 0;
+            font-size: 2rem;
+        }}
+        .hero-banner p {{
+            color: #e2e8f0;
+            margin: 6px 0 0 0;
+            font-size: 0.98rem;
+        }}
+        .stat-card {{
+            background: {card_bg};
+            border: 1px solid {border_col};
+            border-radius: 14px;
+            padding: 16px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+            transition: transform 0.25s ease, box-shadow 0.25s ease;
+        }}
+        .stat-card:hover {{
+            transform: translateY(-4px);
+            box-shadow: 0 10px 22px rgba(0,0,0,0.12);
+        }}
+        .skill-pill {{
+            display: inline-block;
+            background: {accent};
+            color: white;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin: 4px 4px 4px 0;
+        }}
+        div.stButton > button {{
+            border-radius: 10px;
+            font-weight: 600;
+            transition: all 0.25s ease;
+        }}
+        div.stButton > button:hover {{
+            transform: scale(1.03);
+            background-color: {accent};
+            color: white;
+        }}
+        div[data-testid="stVerticalBlock"] {{
+            background: {card_bg};
+            padding: 18px;
+            border-radius: 15px;
+            backdrop-filter: blur(8px);
+            border: 1px solid {border_col};
+            box-shadow: 0 4px 10px rgba(0,0,0,0.06);
+        }}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def extract_pdf_text(uploaded_file):
@@ -101,12 +175,14 @@ ALL_MASTER_SKILLS = [skill for skills in SKILL_CATEGORIES.values() for skill in 
 
 
 def auth_screen():
+    apply_dynamic_theme()
     st.markdown(
-        "<h1 style='text-align: center; color: #021659;'>AI Resume Analyzer & Recruitment Portal 🔐</h1>",
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        "<p style='text-align: center; color: #333;'>Sign in to analyze resumes, match Job Descriptions, or access the Recruiter Admin Dashboard.</p>",
+        """
+        <div class="hero-banner" style="text-align: center;">
+            <h1>AI Resume Analyzer & Recruitment Portal 🔐</h1>
+            <p>Interactive ATS Screening, JD Matching & Smart Role Analytics</p>
+        </div>
+        """,
         unsafe_allow_html=True,
     )
 
@@ -128,7 +204,7 @@ def auth_screen():
                         "role": user_record["role"],
                     }
                     st.success(f"Welcome back, {user_record['name']}!")
-                    time.sleep(0.6)
+                    time.sleep(0.5)
                     st.rerun()
                 else:
                     st.error("Invalid Username/Email or Password.")
@@ -165,10 +241,16 @@ def run():
         auth_screen()
         return
 
+    apply_dynamic_theme()
     user = st.session_state.current_user
 
     st.markdown(
-        "<h1 style='text-align: center; color: #021659;'>AI Resume Analyzer & Recruitment Dashboard 🤖</h1>",
+        f"""
+        <div class="hero-banner">
+            <h1>AI Resume Analyzer & Recruitment Dashboard 🤖</h1>
+            <p>Active Session: <b>{user['name']}</b> ({user['role']}) • Theme: <b>{st.session_state.ui_theme}</b> • Target ATS Threshold: <b>{st.session_state.ats_threshold}%</b></p>
+        </div>
+        """,
         unsafe_allow_html=True,
     )
 
@@ -180,14 +262,37 @@ def run():
         st.rerun()
 
     st.sidebar.markdown("---")
-    st.sidebar.markdown("# Navigation")
+    st.sidebar.markdown("### 🧭 Navigation")
 
     if user["role"] == "Admin":
         activities = ["Admin Dashboard", "User Portal", "Feedback", "About"]
     else:
         activities = ["User Portal", "Feedback", "About"]
 
-    choice = st.sidebar.selectbox("Choose among the given options:", activities)
+    choice = st.sidebar.selectbox("Go to Section:", activities)
+
+    # Interactive Settings Expander in Sidebar
+    with st.sidebar.expander("⚙️ Workspace Settings", expanded=False):
+        st.session_state.ui_theme = st.selectbox(
+            "🎨 Dashboard Theme",
+            ["Ocean Light", "Royal Lavender", "Dark Cyber"],
+            index=["Ocean Light", "Royal Lavender", "Dark Cyber"].index(st.session_state.ui_theme),
+        )
+        st.session_state.ats_threshold = st.slider(
+            "🎯 ATS Shortlist Threshold (%)",
+            min_value=50,
+            max_value=95,
+            value=st.session_state.ats_threshold,
+            step=5,
+        )
+        st.session_state.enable_effects = st.toggle(
+            "✨ Celebration Animations",
+            value=st.session_state.enable_effects,
+        )
+        if st.button("Apply Visual Settings", use_container_width=True):
+            st.rerun()
+
+    st.sidebar.markdown("---")
     st.sidebar.markdown("<b>Built with 🤍 by Sneha Bhusari</b>", unsafe_allow_html=True)
     st.sidebar.markdown(
         '<p>ATS Engine Status: <span style="color:green;font-weight:bold;">Online</span></p>',
@@ -196,16 +301,24 @@ def run():
     st.sidebar.markdown("<p>Processed Records: <b>1,482</b></p>", unsafe_allow_html=True)
 
     if choice == "User Portal":
-        st.subheader("Candidate Zone - Upload Resume & Job Description")
+        st.subheader("📂 Candidate Zone — Upload Resume & Target Job Description")
 
         col_up1, col_up2 = st.columns(2)
         with col_up1:
             uploaded_file = st.file_uploader("1. Upload your Resume (PDF format only)", type=["pdf"])
         with col_up2:
-            jd_option = st.radio("2. Add Target Job Description (Optional):", ["Paste JD Text", "Upload JD File (PDF/TXT)"], horizontal=True)
+            jd_option = st.radio(
+                "2. Add Target Job Description (Optional):",
+                ["Paste JD Text", "Upload JD File (PDF/TXT)"],
+                horizontal=True,
+            )
             jd_text = ""
             if jd_option == "Paste JD Text":
-                jd_text = st.text_area("Paste Job Description here for targeted ATS matching:", height=110, placeholder="e.g., Looking for a Python Developer with SQL, React, Git, and REST API skills...")
+                jd_text = st.text_area(
+                    "Paste Job Description here for targeted ATS matching:",
+                    height=110,
+                    placeholder="e.g., Looking for a Python Developer with SQL, React, Git, and REST API skills...",
+                )
             else:
                 jd_file = st.file_uploader("Upload JD (PDF or TXT)", type=["pdf", "txt"])
                 if jd_file is not None:
@@ -215,15 +328,13 @@ def run():
                         jd_text = jd_file.read().decode("utf-8", errors="ignore")
 
         if uploaded_file is not None:
-            with st.spinner("ATS Deep-Scan Algorithm Processing Resume & JD..."):
+            with st.spinner("🔍 Running ATS Deep-Scan & Interactive Role Matching..."):
                 resume_text, total_pages = extract_pdf_text(uploaded_file)
-                time.sleep(1)
+                time.sleep(0.8)
 
             if not resume_text.strip():
                 st.error("Could not extract text from this PDF. Please upload a text-based PDF (not a scanned image).")
                 st.stop()
-
-            st.header("**Resume Parsing & ATS Metrics Results 🤘**")
 
             email_match = re.search(r"[\w\.-]+@[\w\.-]+\.\w+", resume_text)
             extracted_email = email_match.group(0) if email_match else "Not Found in PDF"
@@ -245,8 +356,6 @@ def run():
             extracted_name = lines[0] if lines else "Candidate"
             if len(extracted_name) > 35 or "@" in extracted_name:
                 extracted_name = "Candidate"
-
-            st.success(f"Parsing Complete for: {extracted_name}")
 
             extracted_skills = []
             for skill in ALL_MASTER_SKILLS:
@@ -276,169 +385,189 @@ def run():
                     common = jd_words.intersection(res_words)
                     jd_match_score = min(int((len(common) / max(len(jd_words), 1)) * 100), 95)
 
-            col1, col2 = st.columns(2)
-            with col1:
-                st.subheader("**Basic Profile Information 👀**")
-                st.text(f"Candidate Name: {extracted_name}")
-                st.text(f"Email Address: {extracted_email}")
-                st.text(f"Contact Number: {extracted_mobile}")
-                st.text(f"Target Degree: {extracted_degree}")
-                st.text(f"Total Document Pages: {total_pages}")
+            role_blueprints = {
+                "Python Backend Developer": ["Python", "Flask", "FastAPI", "Django", "SQL", "REST API", "Git", "Linux"],
+                "Full-Stack Web Developer": ["HTML", "HTML5", "CSS", "JavaScript", "React", "Bootstrap", "Tailwind", "SQL"],
+                "Data Science & AI Engineer": ["Python", "Machine Learning", "Data Science", "Pandas", "NumPy", "Deep Learning", "NLP"],
+                "Data Analyst": ["Python", "SQL", "MySQL", "Pandas", "NumPy", "Matplotlib", "DBMS"],
+                "Software Engineer (Core CS)": ["Java", "C++", "Python", "Data Structures", "Algorithms", "OOP", "Operating System", "Computer Networks"],
+            }
 
-                st.subheader("**Role Eligibility Mapping 🎯**")
-                role_blueprints = {
-                    "Python Backend Developer": ["Python", "Flask", "FastAPI", "Django", "SQL", "REST API", "Git", "Linux"],
-                    "Full-Stack Web Developer": ["HTML", "HTML5", "CSS", "JavaScript", "React", "Bootstrap", "Tailwind", "SQL"],
-                    "Data Science & AI Engineer": ["Python", "Machine Learning", "Data Science", "Pandas", "NumPy", "Deep Learning", "NLP"],
-                    "Data Analyst": ["Python", "SQL", "MySQL", "Pandas", "NumPy", "Matplotlib", "DBMS"],
-                    "Software Engineer (Core CS)": ["Java", "C++", "Python", "Data Structures", "Algorithms", "OOP", "Operating System", "Computer Networks"],
-                }
+            role_scores = {}
+            for role, req_skills in role_blueprints.items():
+                matched_count = sum(1 for s in req_skills if s in extracted_skills)
+                fit_pct = min(int((matched_count / len(req_skills)) * 100) + 15, 96) if matched_count > 0 else 20
+                role_scores[role] = fit_pct
 
-                role_scores = {}
-                for role, req_skills in role_blueprints.items():
-                    matched_count = sum(1 for s in req_skills if s in extracted_skills)
-                    fit_pct = min(int((matched_count / len(req_skills)) * 100) + 15, 96) if matched_count > 0 else 20
-                    role_scores[role] = fit_pct
+            sorted_roles = sorted(role_scores.items(), key=lambda x: x[1], reverse=True)
+            best_role, best_score = sorted_roles[0]
 
-                sorted_roles = sorted(role_scores.items(), key=lambda x: x[1], reverse=True)
-                best_role, best_score = sorted_roles[0]
-                st.caption(f"🏆 Top Recommended Role: **{best_role} ({best_score}%)**")
+            skill_score = min(len(extracted_skills) * 4, 60)
+            contact_score = (10 if extracted_email != "Not Found in PDF" else 0) + (
+                10 if extracted_mobile != "Not Found in PDF" else 0
+            )
+            degree_score = 10 if extracted_degree != "Not Mentioned" else 0
 
-                for role, score in sorted_roles[:3]:
-                    st.progress(score / 100.0, text=f"{role}: {score}% Fit")
+            sections = ["experience", "projects", "internship", "certifications", "education"]
+            found_sections = sum(1 for sec in sections if sec in resume_text.lower())
+            section_score = min(found_sections * 2, 10)
 
-            with col2:
-                st.subheader("**AI ATS Compatibility Rating 📈**")
+            base_ats_score = skill_score + contact_score + degree_score + section_score
 
-                skill_score = min(len(extracted_skills) * 4, 60)
-                contact_score = (10 if extracted_email != "Not Found in PDF" else 0) + (
-                    10 if extracted_mobile != "Not Found in PDF" else 0
-                )
-                degree_score = 10 if extracted_degree != "Not Mentioned" else 0
-
-                sections = ["experience", "projects", "internship", "certifications", "education"]
-                found_sections = sum(1 for sec in sections if sec in resume_text.lower())
-                section_score = min(found_sections * 2, 10)
-
-                base_ats_score = skill_score + contact_score + degree_score + section_score
-
-                if jd_match_score is not None:
-                    calculated_score = int((base_ats_score * 0.5) + (jd_match_score * 0.5))
-                    st.metric(
-                        label="JD-Targeted ATS Score",
-                        value=f"{calculated_score}%",
-                        delta=f"JD Skill Match: {jd_match_score}%",
-                    )
-                else:
-                    calculated_score = base_ats_score
-                    st.metric(
-                        label="General ATS Score Index",
-                        value=f"{calculated_score}%",
-                        delta="Excellent Compatibility" if calculated_score >= 75 else "Needs Optimization",
-                    )
-
-                st.write("ATS Compatibility Progress:")
-                st.progress(calculated_score / 100.0)
-
-                if calculated_score > 75:
-                    st.info("Candidate Framework Level: Advanced Professional / Strong Fresher")
-                else:
-                    st.info("Candidate Framework Level: Intermediate Core Engineer")
-
-            st.subheader("**Skills Analysis & Categorized Breakdown 🛠️**")
-            if extracted_skills:
-                st_tags(
-                    label="Extracted Resume Skills (You can add/remove tags to test):",
-                    text="Type a skill & press Enter",
-                    value=extracted_skills,
-                    key="1",
-                )
-
-                cat_cols = st.columns(3)
-                idx = 0
-                for category, cat_skills in SKILL_CATEGORIES.items():
-                    matched_in_cat = [s for s in cat_skills if s in extracted_skills]
-                    if matched_in_cat:
-                        with cat_cols[idx % 3]:
-                            st.markdown(f"**{category}**")
-                            st.success(", ".join(matched_in_cat))
-                        idx += 1
+            if jd_match_score is not None:
+                calculated_score = int((base_ats_score * 0.5) + (jd_match_score * 0.5))
             else:
-                st.warning("No matching technical skills from the master list were detected in this PDF.")
+                calculated_score = base_ats_score
 
-            st.subheader("**AI Skill Gap Analysis & Upskilling Framework 🔍**")
-            col_gap1, col_gap2 = st.columns(2)
+            if calculated_score >= st.session_state.ats_threshold and st.session_state.enable_effects:
+                st.balloons()
 
-            if jd_text.strip():
-                with col_gap1:
-                    if jd_matched_skills:
-                        st.success(f"Matched JD Skills: {', '.join(jd_matched_skills)}")
+            st.success(f"✅ Analysis Ready for **{extracted_name}** | Best Fit: **{best_role} ({best_score}%)**")
+
+            # Top Interactive KPI Strip
+            kpi1, kpi2, kpi3, kpi4 = st.columns(4)
+            kpi1.metric("Overall ATS Score", f"{calculated_score}%", delta=f"Target: {st.session_state.ats_threshold}%")
+            kpi2.metric("Skills Detected", f"{len(extracted_skills)}", delta="Verified Tokens")
+            kpi3.metric("Top Role Fit", f"{best_score}%", delta=best_role)
+            kpi4.metric(
+                "JD Alignment",
+                f"{jd_match_score}%" if jd_match_score is not None else "General Mode",
+                delta="Targeted" if jd_match_score is not None else "No JD Uploaded",
+            )
+
+            # Interactive Tabbed Workspace
+            tab1, tab2, tab3, tab4 = st.tabs([
+                "📊 Overview & Role Fit",
+                "🛠️ Skills & JD Gap Analysis",
+                "🚀 Career Workflow & Export",
+                "🎥 Interview Growth Hub",
+            ])
+
+            with tab1:
+                col1, col2 = st.columns(2)
+                with col1:
+                    st.subheader("**Basic Profile Information 👀**")
+                    st.markdown(f"**👤 Candidate Name:** {extracted_name}")
+                    st.markdown(f"**📧 Email Address:** {extracted_email}")
+                    st.markdown(f"**📱 Contact Number:** {extracted_mobile}")
+                    st.markdown(f"**🎓 Target Degree:** {extracted_degree}")
+                    st.markdown(f"**📄 Total Document Pages:** {total_pages}")
+
+                    st.subheader("**AI ATS Compatibility Rating 📈**")
+                    st.progress(calculated_score / 100.0)
+                    if calculated_score >= st.session_state.ats_threshold:
+                        st.success(f"Shortlisted! Score ({calculated_score}%) meets your {st.session_state.ats_threshold}% threshold.")
                     else:
-                        st.warning("No exact master skills matched from JD.")
-                with col_gap2:
-                    if jd_missing_skills:
-                        st.error(f"Missing Skills Required by JD: {', '.join(jd_missing_skills)}")
-                    else:
-                        st.info("Great job! Your resume covers the key technical skills in this JD.")
-            else:
-                default_missing = [
-                    s
-                    for s in ["Docker", "Kubernetes", "AWS", "REST API", "React"]
-                    if s not in extracted_skills
-                ]
-                with col_gap1:
-                    st.error(f"Missing Key Industry Tech: {', '.join(default_missing[:3]) or 'None'}")
-                with col_gap2:
-                    st.info("Tip: Paste a Job Description above to see exact missing keywords for that specific job!")
+                        st.warning(f"Below Threshold ({st.session_state.ats_threshold}%). Check the Skills & JD tab to optimize.")
 
-            st.subheader("**Smart Career Domain Recommendations 🚀**")
-            st.warning(f"Primary Path Alignment: {best_role} ({best_score}% Match)")
+                with col2:
+                    st.subheader("**Role Eligibility Mapping 🎯**")
+                    st.caption(f"🏆 Top Recommended Role: **{best_role} ({best_score}%)**")
+                    for role, score in sorted_roles:
+                        st.progress(score / 100.0, text=f"{role}: {score}% Fit")
 
-            st.subheader("**Application Workflow Management 🗺️**")
-            st.markdown(
-                "`Applied` ➡️ `AI Screening [Passed]` ➡️ `ATS Shortlisted 🌟` ➡️ `Technical Evaluation` ➡️ `Hiring Matrix Board`"
-            )
+            with tab2:
+                st.subheader("**Interactive Skills Tag Editor & Categorized Breakdown 🛠️**")
+                if extracted_skills:
+                    st_tags(
+                        label="Add or remove skills below to simulate profile updates:",
+                        text="Type a skill & press Enter",
+                        value=extracted_skills,
+                        key="1",
+                    )
 
-            st.subheader("**Corporate Action Controls 💼**")
-            st.radio(
-                "HR Pipeline Decision (Mockup System Entry):",
-                [
-                    "Shortlist Profile for Technical Interview",
-                    "Hold Profile for Future Pools",
-                    "Flag Out of Target Framework",
-                ],
-            )
+                    pills_html = "".join([f'<span class="skill-pill">{s}</span>' for s in extracted_skills])
+                    st.markdown(pills_html, unsafe_allow_html=True)
+                    st.write("")
 
-            st.subheader("**Download Comprehensive Performance Blueprint 📥**")
-            report_text = (
-                "AI ATS EVALUATION DOSSIER\n"
-                f"Candidate Name: {extracted_name}\n"
-                f"Email: {extracted_email}\n"
-                f"Contact: {extracted_mobile}\n"
-                f"Top Role Match: {best_role} ({best_score}%)\n"
-                f"ATS Score: {calculated_score}%\n"
-                f"Captured Skill-Set: {', '.join(extracted_skills) or 'None'}\n"
-                f"Missing Components: {', '.join(jd_missing_skills) if jd_text.strip() else 'N/A (No JD Provided)'}"
-            )
-            st.download_button(
-                label="Generate TXT Assessment Report",
-                data=report_text,
-                file_name=f"ATS_Report_{extracted_name.replace(' ', '_')}.txt",
-                mime="text/plain",
-            )
+                    cat_cols = st.columns(3)
+                    idx = 0
+                    for category, cat_skills in SKILL_CATEGORIES.items():
+                        matched_in_cat = [s for s in cat_skills if s in extracted_skills]
+                        if matched_in_cat:
+                            with cat_cols[idx % 3]:
+                                st.markdown(f"**{category}**")
+                                st.success(", ".join(matched_in_cat))
+                            idx += 1
+                else:
+                    st.warning("No matching technical skills from the master list were detected in this PDF.")
 
-            st.subheader("**Recommended Professional Growth Paths 🎥**")
-            col_v1, col_v2 = st.columns(2)
-            with col_v1:
+                st.subheader("**AI Skill Gap Analysis & JD Comparison 🔍**")
+                col_gap1, col_gap2 = st.columns(2)
+
+                if jd_text.strip():
+                    with col_gap1:
+                        if jd_matched_skills:
+                            st.success(f"Matched JD Skills: {', '.join(jd_matched_skills)}")
+                        else:
+                            st.warning("No exact master skills matched from JD.")
+                    with col_gap2:
+                        if jd_missing_skills:
+                            st.error(f"Missing Skills Required by JD: {', '.join(jd_missing_skills)}")
+                        else:
+                            st.info("Great job! Your resume covers the key technical skills in this JD.")
+                else:
+                    default_missing = [
+                        s
+                        for s in ["Docker", "Kubernetes", "AWS", "REST API", "React"]
+                        if s not in extracted_skills
+                    ]
+                    with col_gap1:
+                        st.error(f"Missing Key Industry Tech: {', '.join(default_missing[:3]) or 'None'}")
+                    with col_gap2:
+                        st.info("Tip: Paste a Job Description above to see exact missing keywords for that specific job!")
+
+            with tab3:
+                st.subheader("**Smart Career Domain Recommendations 🚀**")
+                st.warning(f"Primary Path Alignment: {best_role} ({best_score}% Match)")
+
+                st.subheader("**Application Workflow Management 🗺️**")
                 st.markdown(
-                    "🎬 **[System Design & Architecture For Beginners (FreeCodeCamp)](https://www.youtube.com/watch?v=F2FmTdLtb_4)**"
+                    "`Applied` ➡️ `AI Screening [Passed]` ➡️ `ATS Shortlisted 🌟` ➡️ `Technical Evaluation` ➡️ `Hiring Matrix Board`"
                 )
-                st.write("Understand how corporate enterprise software architectures are built and scaled globally.")
-            with col_v2:
-                st.markdown(
-                    "🎬 **[How to Crack Technical Coding Interviews (Google Engineers)](https://www.youtube.com/watch?v=XKu_SEDAykw)**"
+
+                st.subheader("**Corporate Action Controls 💼**")
+                decision = st.radio(
+                    "HR Pipeline Decision (Interactive Simulation):",
+                    [
+                        "Shortlist Profile for Technical Interview",
+                        "Hold Profile for Future Pools",
+                        "Flag Out of Target Framework",
+                    ],
                 )
-                st.write("Learn data structures patterns, algorithmic optimizations, and whiteboarding hacks.")
+                st.caption(f"Current Pipeline Status: **{decision}**")
+
+                st.subheader("**Download Comprehensive Performance Blueprint 📥**")
+                report_text = (
+                    "AI ATS EVALUATION DOSSIER\n"
+                    f"Candidate Name: {extracted_name}\n"
+                    f"Email: {extracted_email}\n"
+                    f"Contact: {extracted_mobile}\n"
+                    f"Top Role Match: {best_role} ({best_score}%)\n"
+                    f"ATS Score: {calculated_score}%\n"
+                    f"Captured Skill-Set: {', '.join(extracted_skills) or 'None'}\n"
+                    f"Missing Components: {', '.join(jd_missing_skills) if jd_text.strip() else 'N/A (No JD Provided)'}"
+                )
+                st.download_button(
+                    label="Generate TXT Assessment Report",
+                    data=report_text,
+                    file_name=f"ATS_Report_{extracted_name.replace(' ', '_')}.txt",
+                    mime="text/plain",
+                )
+
+            with tab4:
+                st.subheader("**Recommended Professional Growth Paths 🎥**")
+                col_v1, col_v2 = st.columns(2)
+                with col_v1:
+                    st.markdown(
+                        "🎬 **[System Design & Architecture For Beginners (FreeCodeCamp)](https://www.youtube.com/watch?v=F2FmTdLtb_4)**"
+                    )
+                    st.write("Understand how corporate enterprise software architectures are built and scaled globally.")
+                with col_v2:
+                    st.markdown(
+                        "🎬 **[How to Crack Technical Coding Interviews (Google Engineers)](https://www.youtube.com/watch?v=XKu_SEDAykw)**"
+                    )
+                    st.write("Learn data structures patterns, algorithmic optimizations, and whiteboarding hacks.")
 
     elif choice == "Feedback":
         st.subheader("User Feedback Portal 📝")

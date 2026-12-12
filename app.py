@@ -435,7 +435,7 @@ def run():
             ["English", "Hinglish"],
             index=["English", "Hinglish"].index(st.session_state.ui_lang),
         )
-        st.session_state.ui_theme = st.selectbox(
+        st.session_state.ui_theme = st.selectbox()
             "Theme",
             ["Ocean Light", "Royal Lavender", "Dark Cyber"],
             index=["Ocean Light", "Royal Lavender"],

@@ -64,10 +64,11 @@ def extract_pdf_text(uploaded_file):
 
 SKILL_CATEGORIES = {
     "Programming Languages": ["Python", "Java", "C++", "C", "JavaScript", "PHP", "TypeScript"],
-    "Web & Frontend": ["HTML", "CSS", "React", "Bootstrap", "Tailwind", "Streamlit", "Node.js"],
-    "Data & AI": ["Machine Learning", "Data Science", "Pandas", "NumPy", "Deep Learning", "NLP"],
-    "Database & Core CS": ["SQL", "MySQL", "DBMS", "Data Structures", "Algorithms", "Operating System", "Computer Networks", "OOP"],
-    "Tools & Cloud": ["Git", "GitHub", "Linux", "Cloud Computing", "AWS", "Docker", "Kubernetes", "Android"]
+    "Web & Frontend": ["HTML", "HTML5", "CSS", "CSS3", "React", "Bootstrap", "Tailwind", "Streamlit", "Node.js"],
+    "Backend & APIs": ["Flask", "FastAPI", "Django", "REST API", "GraphQL"],
+    "Data & AI": ["Machine Learning", "Data Science", "Pandas", "NumPy", "Matplotlib", "Deep Learning", "NLP"],
+    "Database & Core CS": ["SQL", "MySQL", "PostgreSQL", "MongoDB", "DBMS", "Data Structures", "Algorithms", "Operating System", "Computer Networks", "OOP"],
+    "Tools & Cloud": ["Git", "GitHub", "Linux", "Cloud Computing", "AWS", "Docker", "Kubernetes", "Render", "Android"]
 }
 
 ALL_MASTER_SKILLS = [skill for skills in SKILL_CATEGORIES.values() for skill in skills]
@@ -180,12 +181,11 @@ def run():
                 st.text(f"Total Document Pages: {total_pages}")
 
                 st.subheader("**Role Eligibility Mapping 🎯**")
-
                 role_blueprints = {
-                    "Python Backend Developer": ["Python", "SQL", "MySQL", "Git", "GitHub", "Linux", "AWS", "Docker"],
-                    "Full-Stack Web Developer": ["HTML", "CSS", "JavaScript", "React", "Bootstrap", "Tailwind", "Node.js", "SQL"],
+                    "Python Backend Developer": ["Python", "Flask", "FastAPI", "Django", "SQL", "REST API", "Git", "Linux"],
+                    "Full-Stack Web Developer": ["HTML", "HTML5", "CSS", "JavaScript", "React", "Bootstrap", "Tailwind", "SQL"],
                     "Data Science & AI Engineer": ["Python", "Machine Learning", "Data Science", "Pandas", "NumPy", "Deep Learning", "NLP"],
-                    "Data Analyst": ["Python", "SQL", "MySQL", "Pandas", "NumPy", "DBMS"],
+                    "Data Analyst": ["Python", "SQL", "MySQL", "Pandas", "NumPy", "Matplotlib", "DBMS"],
                     "Software Engineer (Core CS)": ["Java", "C++", "Python", "Data Structures", "Algorithms", "OOP", "Operating System", "Computer Networks"],
                 }
 
@@ -278,7 +278,7 @@ def run():
             else:
                 default_missing = [
                     s
-                    for s in ["Docker", "Kubernetes", "AWS", "System Design", "React"]
+                    for s in ["Docker", "Kubernetes", "AWS", "REST API", "React"]
                     if s not in extracted_skills
                 ]
                 with col_gap1:
@@ -287,10 +287,7 @@ def run():
                     st.info("Tip: Paste a Job Description above to see exact missing keywords for that specific job!")
 
             st.subheader("**Smart Career Domain Recommendations 🚀**")
-            if any(s in extracted_skills for s in ["Machine Learning", "Data Science", "Python"]):
-                st.warning("Primary Path Alignment: Data Science / Python Backend & AI Pipelines")
-            else:
-                st.warning("Primary Path Alignment: Full-Stack Web Development & Enterprise Software")
+            st.warning(f"Primary Path Alignment: {best_role} ({best_score}% Match)")
 
             st.subheader("**Application Workflow Management 🗺️**")
             st.markdown(
@@ -313,6 +310,7 @@ def run():
                 f"Candidate Name: {extracted_name}\n"
                 f"Email: {extracted_email}\n"
                 f"Contact: {extracted_mobile}\n"
+                f"Top Role Match: {best_role} ({best_score}%)\n"
                 f"ATS Score: {calculated_score}%\n"
                 f"Captured Skill-Set: {', '.join(extracted_skills) or 'None'}\n"
                 f"Missing Components: {', '.join(jd_missing_skills) if jd_text.strip() else 'N/A (No JD Provided)'}"

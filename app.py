@@ -8,12 +8,12 @@ from pdfminer3.layout import LAParams
 from pdfminer3.pdfpage import PDFPage
 from pdfminer3.pdfinterp import PDFResourceManager, PDFPageInterpreter
 from pdfminer3.converter import TextConverter
-
 st.set_page_config(
    page_title="Advanced AI Resume Analyzer Pro",
    page_icon="🤖",
    layout="wide"
 )
+
 st.markdown("""
     <style>
     /* Background Gradient */
@@ -38,8 +38,8 @@ st.markdown("""
     </style>
     """, unsafe_allow_html=True)
 
-
-)
+# Text extraction function from actual PDF
+def extract_pdf_text(uploaded_file):
 
 # Text extraction function from actual PDF
 def extract_pdf_text(uploaded_file):

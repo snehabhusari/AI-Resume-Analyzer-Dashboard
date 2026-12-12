@@ -179,7 +179,7 @@ def run():
                 st.text(f"Target Degree: {extracted_degree}")
                 st.text(f"Total Document Pages: {total_pages}")
 
-               st.subheader("**Role Eligibility Mapping 🎯**")
+                st.subheader("**Role Eligibility Mapping 🎯**")
 
                 role_blueprints = {
                     "Python Backend Developer": ["Python", "SQL", "MySQL", "Git", "GitHub", "Linux", "AWS", "Docker"],

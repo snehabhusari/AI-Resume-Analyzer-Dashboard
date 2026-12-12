@@ -179,13 +179,28 @@ def run():
                 st.text(f"Target Degree: {extracted_degree}")
                 st.text(f"Total Document Pages: {total_pages}")
 
-                st.subheader("**Role Eligibility Mapping 🎯**")
-                if any(s in extracted_skills for s in ["Machine Learning", "Data Science"]):
-                    st.progress(0.90, text="Data Science & AI Role: 90% Fit")
-                    st.progress(0.65, text="Backend Software Engineer: 65% Fit")
-                else:
-                    st.progress(0.50, text="Data Science & AI Role: 50% Fit")
-                    st.progress(0.85, text="Full-Stack Web Developer: 85% Fit")
+               st.subheader("**Role Eligibility Mapping 🎯**")
+
+                role_blueprints = {
+                    "Python Backend Developer": ["Python", "SQL", "MySQL", "Git", "GitHub", "Linux", "AWS", "Docker"],
+                    "Full-Stack Web Developer": ["HTML", "CSS", "JavaScript", "React", "Bootstrap", "Tailwind", "Node.js", "SQL"],
+                    "Data Science & AI Engineer": ["Python", "Machine Learning", "Data Science", "Pandas", "NumPy", "Deep Learning", "NLP"],
+                    "Data Analyst": ["Python", "SQL", "MySQL", "Pandas", "NumPy", "DBMS"],
+                    "Software Engineer (Core CS)": ["Java", "C++", "Python", "Data Structures", "Algorithms", "OOP", "Operating System", "Computer Networks"],
+                }
+
+                role_scores = {}
+                for role, req_skills in role_blueprints.items():
+                    matched_count = sum(1 for s in req_skills if s in extracted_skills)
+                    fit_pct = min(int((matched_count / len(req_skills)) * 100) + 15, 96) if matched_count > 0 else 20
+                    role_scores[role] = fit_pct
+
+                sorted_roles = sorted(role_scores.items(), key=lambda x: x[1], reverse=True)
+                best_role, best_score = sorted_roles[0]
+                st.caption(f"🏆 Top Recommended Role: **{best_role} ({best_score}%)**")
+
+                for role, score in sorted_roles[:3]:
+                    st.progress(score / 100.0, text=f"{role}: {score}% Fit")
 
             with col2:
                 st.subheader("**AI ATS Compatibility Rating 📈**")

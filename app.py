@@ -435,7 +435,327 @@ def run():
             ["English", "Hinglish"],
             index=["English", "Hinglish"].index(st.session_state.ui_lang),
         )
-        st.session_state.ui_theme = st.selectbox()
+        st.session_state.ui_theme = st.selectbox(
             "Theme",
             ["Ocean Light", "Royal Lavender", "Dark Cyber"],
-            index=["Ocean Light", "Royal Lavender"],
+            index=["Ocean Light", "Royal Lavender", "Dark Cyber"].index(st.session_state.ui_theme),
+        )
+        st.session_state.ats_threshold = st.slider(
+            "ATS Shortlist Threshold (%)",
+            min_value=50,
+            max_value=95,
+            value=st.session_state.ats_threshold,
+            step=5,
+        )
+
+    st.sidebar.markdown("---")
+    st.sidebar.caption("Built by Sneha Bhusari • SQLite Enabled")
+
+    if choice == "User Portal":
+        st.subheader(tr("upload_heading"))
+
+        col_up1, col_up2 = st.columns(2)
+        with col_up1:
+            uploaded_file = st.file_uploader(tr("upload_resume"), type=["pdf"])
+        with col_up2:
+            jd_option = st.radio(
+                tr("jd_option"),
+                ["Paste JD Text", "Upload JD File (PDF/TXT)"],
+                horizontal=True,
+            )
+            jd_text = ""
+            if jd_option == "Paste JD Text":
+                jd_text = st.text_area(
+                    tr("jd_paste_label"),
+                    height=105,
+                    placeholder=tr("jd_paste_placeholder"),
+                )
+            else:
+                jd_file = st.file_uploader(tr("jd_file_label"), type=["pdf", "txt"])
+                if jd_file is not None:
+                    if jd_file.name.endswith(".pdf"):
+                        jd_text, _ = extract_pdf_text(jd_file)
+                    else:
+                        jd_text = jd_file.read().decode("utf-8", errors="ignore")
+
+        if uploaded_file is not None:
+            resume_text, total_pages = extract_pdf_text(uploaded_file)
+
+            if not resume_text.strip():
+                st.error(tr("empty_pdf_err"))
+                st.stop()
+
+            email_match = re.search(r"[\w\.-]+@[\w\.-]+\.\w+", resume_text)
+            extracted_email = email_match.group(0) if email_match else "Not Found in PDF"
+
+            phone_match = re.search(r"(?:\+91[\s\-]?|0)?[6-9]\d{4}[\s\-]?\d{5}", resume_text)
+            extracted_mobile = phone_match.group(0) if phone_match else "Not Found in PDF"
+
+            degree_match = re.search(
+                r"\b(B\.?Tech|M\.?Tech|B\.?E|B\.?Sc|M\.?Sc|BCA|MCA|PhD)\b",
+                resume_text,
+                re.IGNORECASE,
+            )
+            extracted_degree = degree_match.group(0) if degree_match else "Not Mentioned"
+
+            extracted_name = extract_candidate_name(resume_text)
+
+            detected_skills = []
+            for skill in ALL_MASTER_SKILLS:
+                pattern = rf"(?<!\w){re.escape(skill)}(?!\w)"
+                if re.search(pattern, resume_text, re.IGNORECASE) and skill not in detected_skills:
+                    detected_skills.append(skill)
+
+            detected_languages = extract_languages(resume_text)
+
+            file_state_key = f"{uploaded_file.name}_{uploaded_file.size}"
+            if st.session_state.get("active_file_key") != file_state_key:
+                st.session_state.active_file_key = file_state_key
+                st.session_state.edited_skills = detected_skills
+                st.session_state.edited_languages = detected_languages
+
+            active_skills = st.session_state.edited_skills
+            active_languages = st.session_state.edited_languages
+
+            jd_required_skills = []
+            jd_matched_skills = []
+            jd_missing_skills = []
+            jd_match_score = None
+
+            if jd_text.strip():
+                for skill in ALL_MASTER_SKILLS:
+                    pattern = rf"(?<!\w){re.escape(skill)}(?!\w)"
+                    if re.search(pattern, jd_text, re.IGNORECASE) and skill not in jd_required_skills:
+                        jd_required_skills.append(skill)
+
+                if jd_required_skills:
+                    jd_matched_skills = [s for s in jd_required_skills if s in active_skills]
+                    jd_missing_skills = [s for s in jd_required_skills if s not in active_skills]
+                    jd_match_score = round((len(jd_matched_skills) / len(jd_required_skills)) * 100)
+                else:
+                    jd_words = set(re.findall(r"\b[a-zA-Z]{4,}\b", jd_text.lower()))
+                    res_words = set(re.findall(r"\b[a-zA-Z]{4,}\b", resume_text.lower()))
+                    common = jd_words.intersection(res_words)
+                    jd_match_score = round((len(common) / max(len(jd_words), 1)) * 100)
+
+            role_blueprints = {
+                "Python Backend Developer": ["Python", "Flask", "FastAPI", "Django", "SQL", "REST API", "Git", "Linux"],
+                "Full-Stack Web Developer": ["HTML", "HTML5", "CSS", "JavaScript", "React", "Bootstrap", "Tailwind", "SQL"],
+                "Data Science & AI Engineer": ["Python", "Machine Learning", "Data Science", "Pandas", "NumPy", "Deep Learning", "NLP"],
+                "Data Analyst": ["Python", "SQL", "MySQL", "Pandas", "NumPy", "Matplotlib", "DBMS"],
+                "Software Engineer (Core CS)": ["Java", "C++", "Python", "Data Structures", "Algorithms", "OOP", "Operating System", "Computer Networks"],
+            }
+
+            role_scores = {}
+            for role, req_skills in role_blueprints.items():
+                matched_count = sum(1 for s in req_skills if s in active_skills)
+                role_scores[role] = round((matched_count / len(req_skills)) * 100)
+
+            sorted_roles = sorted(role_scores.items(), key=lambda x: x[1], reverse=True)
+            best_role, best_score = sorted_roles[0]
+
+            skill_score = min(len(active_skills) * 3, 60)
+            contact_score = (10 if extracted_email != "Not Found in PDF" else 0) + (
+                10 if extracted_mobile != "Not Found in PDF" else 0
+            )
+            degree_score = 10 if extracted_degree != "Not Mentioned" else 0
+
+            sections = ["experience", "projects", "internship", "certifications", "education", "languages"]
+            found_sections = sum(1 for sec in sections if sec in resume_text.lower())
+            section_score = min(found_sections * 2, 10)
+
+            base_ats_score = skill_score + contact_score + degree_score + section_score
+            calculated_score = (
+                round((base_ats_score * 0.5) + (jd_match_score * 0.5))
+                if jd_match_score is not None
+                else base_ats_score
+            )
+
+            record_key = f"{uploaded_file.name}_{calculated_score}_{best_role}_{','.join(active_languages)}"
+            if st.session_state.last_saved_key != record_key:
+                save_analysis_record(
+                    extracted_name,
+                    extracted_email,
+                    extracted_mobile,
+                    extracted_degree,
+                    best_role,
+                    calculated_score,
+                    active_skills,
+                    active_languages,
+                )
+                st.session_state.last_saved_key = record_key
+
+            st.success(tr("analysis_ready", name=extracted_name, role=best_role, score=best_score))
+
+            kpi1, kpi2, kpi3, kpi4 = st.columns(4)
+            kpi1.metric("ATS Score", f"{calculated_score}%", delta=f"Target: {st.session_state.ats_threshold}%")
+            kpi2.metric("Skills Count", f"{len(active_skills)}")
+            kpi3.metric("Languages Found", f"{len(active_languages)}")
+            kpi4.metric(
+                "JD Match",
+                f"{jd_match_score}%" if jd_match_score is not None else "No JD",
+            )
+
+            tab1, tab2, tab3, tab4 = st.tabs([
+                tr("tab1"),
+                tr("tab2"),
+                tr("tab3"),
+                tr("tab4"),
+            ])
+
+            with tab1:
+                col1, col2 = st.columns(2)
+                with col1:
+                    st.markdown(f"#### {tr('candidate_details')}")
+                    st.write(f"**Name:** {extracted_name}")
+                    st.write(f"**Email:** {extracted_email}")
+                    st.write(f"**Phone:** {extracted_mobile}")
+                    st.write(f"**Degree:** {extracted_degree}")
+                    st.write(f"**Languages:** {', '.join(active_languages) if active_languages else 'Not Listed'}")
+                    st.write(f"**Pages:** {total_pages}")
+
+                    st.markdown(f"#### {tr('threshold_status')}")
+                    st.progress(min(calculated_score, 100) / 100.0)
+                    if calculated_score >= st.session_state.ats_threshold:
+                        st.success(f"Meets threshold ({st.session_state.ats_threshold}%).")
+                    else:
+                        st.warning(f"Below threshold ({st.session_state.ats_threshold}%).")
+
+                with col2:
+                    st.markdown(f"#### {tr('role_breakdown')}")
+                    for role, score in sorted_roles:
+                        st.progress(min(score, 100) / 100.0, text=f"{role}: {score}%")
+
+            with tab2:
+                st.markdown(f"#### {tr('detected_skills')}")
+                updated_skills = st_tags(
+                    label="Edit or add skills to recalculate role fit and ATS score:",
+                    text="Type skill & press Enter",
+                    value=active_skills,
+                    key="skills_tag_editor",
+                )
+                if updated_skills != active_skills:
+                    st.session_state.edited_skills = updated_skills
+                    st.rerun()
+
+                if active_skills:
+                    pills_html = "".join([f'<span class="skill-pill">{s}</span>' for s in active_skills])
+                    st.markdown(pills_html, unsafe_allow_html=True)
+                    st.write("")
+
+                    cat_cols = st.columns(3)
+                    idx = 0
+                    for category, cat_skills in SKILL_CATEGORIES.items():
+                        matched_in_cat = [s for s in cat_skills if s in active_skills]
+                        if matched_in_cat:
+                            with cat_cols[idx % 3]:
+                                st.markdown(f"**{category}**")
+                                st.write(", ".join(matched_in_cat))
+                            idx += 1
+                else:
+                    st.info("No technical skills detected yet. Add skills above or upload a skill-rich resume.")
+
+                st.markdown("---")
+                st.markdown(f"#### {tr('detected_languages')}")
+                updated_languages = st_tags(
+                    label="Detected or spoken languages (editable):",
+                    text="Type language & press Enter",
+                    value=active_languages,
+                    key="languages_tag_editor",
+                )
+                if updated_languages != active_languages:
+                    st.session_state.edited_languages = updated_languages
+                    st.rerun()
+
+                if active_languages:
+                    lang_pills_html = "".join([f'<span class="lang-pill">{lang}</span>' for lang in active_languages])
+                    st.markdown(lang_pills_html, unsafe_allow_html=True)
+                else:
+                    st.caption("No spoken languages explicitly found in resume text.")
+
+                st.markdown("---")
+                st.markdown(f"#### {tr('jd_gap')}")
+                if jd_text.strip():
+                    col_g1, col_g2 = st.columns(2)
+                    with col_g1:
+                        st.write("**Matched with JD:**", ", ".join(jd_matched_skills) if jd_matched_skills else "None")
+                    with col_g2:
+                        st.write("**Missing from Resume (for this JD):**", ", ".join(jd_missing_skills) if jd_missing_skills else "None")
+                else:
+                    st.caption("Paste or upload a Job Description above to see exact skill matches and gaps.")
+
+            with tab3:
+                st.markdown(f"#### {tr('hiring_sim')}")
+                decision = st.radio(
+                    "Stage:",
+                    ["Shortlist for Technical Round", "Hold for Future Role", "Not Fit for Current Role"],
+                )
+                st.caption(f"Selected stage: **{decision}**")
+
+                st.markdown(f"#### {tr('export_report')}")
+                report_text = (
+                    "AI RESUME ANALYSIS REPORT\n"
+                    f"Name: {extracted_name}\n"
+                    f"Email: {extracted_email}\n"
+                    f"Phone: {extracted_mobile}\n"
+                    f"Degree: {extracted_degree}\n"
+                    f"Languages: {', '.join(active_languages) or 'None'}\n"
+                    f"Top Role: {best_role} ({best_score}%)\n"
+                    f"ATS Score: {calculated_score}%\n"
+                    f"Skills: {', '.join(active_skills) or 'None'}\n"
+                    f"JD Missing Skills: {', '.join(jd_missing_skills) if jd_text.strip() else 'No JD provided'}\n"
+                )
+                st.download_button(
+                    label="Download TXT Report",
+                    data=report_text,
+                    file_name=f"ATS_Report_{extracted_name.replace(' ', '_')}.txt",
+                    mime="text/plain",
+                )
+
+            with tab4:
+                st.markdown(f"#### {tr('learning_res')}")
+                st.markdown("- [System Design & Architecture For Beginners (FreeCodeCamp)](https://www.youtube.com/watch?v=F2FmTdLtb_4)")
+                st.markdown("- [How to Crack Technical Coding Interviews (Google Engineers)](https://www.youtube.com/watch?v=XKu_SEDAykw)")
+
+    elif choice == "Feedback":
+        st.subheader("Feedback")
+        feed_name = st.text_input("Name", value="" if user["role"] == "Guest" else user["name"])
+        feed_email = st.text_input("Email", value=user["id"] if "@" in user["id"] else "")
+        feed_score = st.slider("Rating (1 to 5)", 1, 5, 4)
+        comments = st.text_area("Comments / Suggestions")
+        if st.button("Submit Feedback"):
+            if feed_name.strip() and comments.strip():
+                st.success(tr("feedback_sub", name=feed_name.strip(), score=feed_score))
+            else:
+                st.warning(tr("feedback_warn"))
+
+    elif choice == "About":
+        st.subheader("About")
+        st.write(
+            "This is a Streamlit and SQLite resume analyzer that extracts contact info, skills, and languages from PDF resumes, evaluates role alignment, and compares profiles against optional Job Descriptions."
+        )
+
+    elif choice == "Admin Dashboard":
+        if user["role"] != "Admin":
+            st.error("This section is restricted to Admin users. Please sign in with an Admin account from the sidebar.")
+            st.stop()
+
+        st.subheader("Admin Dashboard")
+        records_df = fetch_all_records()
+        if not records_df.empty:
+            st.markdown("#### Saved Candidate Records")
+            st.dataframe(records_df, use_container_width=True)
+
+            st.markdown("#### Live Top Role Distribution")
+            role_counts = records_df["Top Role"].value_counts()
+            col_c1, col_c2 = st.columns(2)
+            with col_c1:
+                st.bar_chart(role_counts)
+            with col_c2:
+                st.line_chart(role_counts)
+        else:
+            st.info("No candidate analysis records saved in the database yet.")
+
+
+if __name__ == "__main__":
+    run()

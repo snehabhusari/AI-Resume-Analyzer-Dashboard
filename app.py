@@ -1,326 +1,420 @@
-import hashlib
 import io
+import json
 import re
 import sqlite3
-import time
 from datetime import datetime
-import pandas as pd
-from pdfminer3.converter import TextConverter
-from pdfminer3.layout import LAParams
-from pdfminer3.pdfinterp import PDFPageInterpreter, PDFResourceManager
-from pdfminer3.pdfpage import PDFPage
-import streamlit as st
-from streamlit_tags import st_tags
+from typing import Iterable
 
+import pandas as pd
+import streamlit as st
+from pdfminer.high_level import extract_text
+
+# ==========================================
+# PAGE CONFIG & THEME STYLING
+# ==========================================
 st.set_page_config(
     page_title="AI Resume Analyzer",
-    page_icon="🤖",
+    page_icon="📄",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
-DB_FILE = "resume_analyzer.db"
-
-UI_TEXT = {
-    "English": {
-        "hero_subtitle": "Mode",
-        "threshold_label": "Target ATS",
-        "upload_heading": "Upload Resume & Target Job Description",
-        "upload_resume": "1. Upload Resume (PDF)",
-        "jd_option": "2. Target Job Description (Optional)",
-        "jd_paste_label": "Paste Job Description",
-        "jd_paste_placeholder": "e.g., Looking for Python, SQL, React, REST API, Git...",
-        "jd_file_label": "Upload JD (PDF or TXT)",
-        "empty_pdf_err": "Could not extract text from this PDF. Please upload a text-based PDF.",
-        "analysis_ready": "Analysis ready for **{name}** — Top Role Match: **{role} ({score}%)**",
-        "tab1": "Overview & Role Fit",
-        "tab2": "Skills & Languages",
-        "tab3": "Workflow & Export",
-        "tab4": "Interview Prep",
-        "candidate_details": "Candidate Details",
-        "threshold_status": "Threshold Status",
-        "role_breakdown": "Role Match Breakdown",
-        "detected_skills": "Detected Skills",
-        "detected_languages": "Detected Languages",
-        "jd_gap": "JD Skill Gap",
-        "hiring_sim": "Hiring Stage Simulation",
-        "export_report": "Export Report",
-        "learning_res": "Learning Resources",
-        "feedback_sub": "Your feedback ({score}/5) has been recorded, {name}.",
-        "feedback_warn": "Please enter both your name and comments.",
+THEMES = {
+    "Ocean Light": {
+        "bg": "#F8FAFC",
+        "card": "#FFFFFF",
+        "text": "#0F172A",
+        "accent": "#0284C7",
+        "badge_bg": "#E0F2FE",
+        "badge_text": "#0369A1",
     },
-    "Hinglish": {
-        "hero_subtitle": "Mode",
-        "threshold_label": "Target ATS",
-        "upload_heading": "Resume aur Target Job Description Upload Karein",
-        "upload_resume": "1. Resume Upload Karein (PDF)",
-        "jd_option": "2. Target Job Description (Optional)",
-        "jd_paste_label": "Job Description Paste Karein",
-        "jd_paste_placeholder": "Jaise: Python, SQL, React, REST API, Git...",
-        "jd_file_label": "JD Upload Karein (PDF ya TXT)",
-        "empty_pdf_err": "Is PDF se text extract nahi ho paaya. Kripya text-based PDF upload karein.",
-        "analysis_ready": "**{name}** ke liye analysis taiyaar hai — Top Role Match: **{role} ({score}%)**",
-        "tab1": "Overview & Role Fit",
-        "tab2": "Skills & Languages",
-        "tab3": "Workflow & Export",
-        "tab4": "Interview Prep",
-        "candidate_details": "Candidate Details",
-        "threshold_status": "Threshold Status",
-        "role_breakdown": "Role Match Breakdown",
-        "detected_skills": "Detected Skills",
-        "detected_languages": "Detected Languages",
-        "jd_gap": "JD Skill Gap",
-        "hiring_sim": "Hiring Stage Simulation",
-        "export_report": "Report Download Karein",
-        "learning_res": "Learning Resources",
-        "feedback_sub": "Shukriya {name}, aapka feedback ({score}/5) submit ho gaya.",
-        "feedback_warn": "Kripya naam aur comments dono likhein.",
+    "Slate Dark": {
+        "bg": "#0F172A",
+        "card": "#1E293B",
+        "text": "#F8FAFC",
+        "accent": "#38BDF8",
+        "badge_bg": "#1E3A5F",
+        "badge_text": "#BAE6FD",
     },
 }
 
 
-def tr(key, **kwargs):
-    lang = st.session_state.get("ui_lang", "English")
-    template = UI_TEXT.get(lang, UI_TEXT["English"]).get(key, key)
-    return template.format(**kwargs) if kwargs else template
-
-
-def hash_password(password):
-    return hashlib.sha256(str.encode(password)).hexdigest()
-
-
-def init_db():
-    conn = sqlite3.connect(DB_FILE)
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        CREATE TABLE IF NOT EXISTS users (
-            user_id TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            password TEXT NOT NULL,
-            role TEXT NOT NULL
-        )
-        """
-    )
-    cursor.execute(
-        """
-        CREATE TABLE IF NOT EXISTS analysis_records (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            candidate_name TEXT,
-            email TEXT,
-            mobile TEXT,
-            degree TEXT,
-            top_role TEXT,
-            ats_score INTEGER,
-            skills TEXT,
-            languages TEXT,
-            timestamp TEXT
-        )
-        """
-    )
-    cursor.execute("PRAGMA table_info(analysis_records)")
-    columns = [col[1] for col in cursor.fetchall()]
-    if "languages" not in columns:
-        cursor.execute("ALTER TABLE analysis_records ADD COLUMN languages TEXT")
-
-    cursor.execute(
-        "INSERT OR IGNORE INTO users (user_id, name, password, role) VALUES (?, ?, ?, ?)",
-        ("admin", "Sneha Bhusari (Admin)", hash_password("sneha123"), "Admin"),
-    )
-    cursor.execute(
-        "INSERT OR IGNORE INTO users (user_id, name, password, role) VALUES (?, ?, ?, ?)",
-        ("demo@user.com", "Demo Candidate", hash_password("user123"), "Candidate"),
-    )
-    conn.commit()
-    conn.close()
-
-
-def get_user(user_id):
-    conn = sqlite3.connect(DB_FILE)
-    cursor = conn.cursor()
-    cursor.execute("SELECT user_id, name, password, role FROM users WHERE user_id = ?", (user_id,))
-    row = cursor.fetchone()
-    conn.close()
-    if row:
-        return {"id": row[0], "name": row[1], "password": row[2], "role": row[3]}
-    return None
-
-
-def create_user(user_id, name, password, role="Candidate"):
-    if get_user(user_id):
-        return False
-    conn = sqlite3.connect(DB_FILE)
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO users (user_id, name, password, role) VALUES (?, ?, ?, ?)",
-        (user_id, name, hash_password(password), role),
-    )
-    conn.commit()
-    conn.close()
-    return True
-
-
-def save_analysis_record(name, email, mobile, degree, top_role, ats_score, skills, languages):
-    conn = sqlite3.connect(DB_FILE)
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        INSERT INTO analysis_records (candidate_name, email, mobile, degree, top_role, ats_score, skills, languages, timestamp)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            name,
-            email,
-            mobile,
-            degree,
-            top_role,
-            ats_score,
-            ", ".join(skills),
-            ", ".join(languages),
-            datetime.now().strftime("%Y-%m-%d %H:%M"),
-        ),
-    )
-    conn.commit()
-    conn.close()
-
-
-def fetch_all_records():
-    conn = sqlite3.connect(DB_FILE)
-    df = pd.read_sql_query(
-        """
-        SELECT
-            candidate_name AS Name,
-            email AS Email,
-            top_role AS 'Top Role',
-            ats_score AS 'ATS Score (%)',
-            languages AS Languages,
-            timestamp AS 'Analyzed On'
-        FROM analysis_records
-        ORDER BY id DESC
-        """,
-        conn,
-    )
-    conn.close()
-    return df
-
-
-init_db()
-
-if "logged_in" not in st.session_state:
-    st.session_state.logged_in = False
-if "current_user" not in st.session_state:
-    st.session_state.current_user = {"id": "guest", "name": "Guest User", "role": "Guest"}
-if "ui_theme" not in st.session_state:
-    st.session_state.ui_theme = "Ocean Light"
-if "ui_lang" not in st.session_state:
-    st.session_state.ui_lang = "English"
-if "ats_threshold" not in st.session_state:
-    st.session_state.ats_threshold = 75
-if "last_saved_key" not in st.session_state:
-    st.session_state.last_saved_key = ""
-
-
-def apply_dynamic_theme():
-    theme = st.session_state.ui_theme
-    if theme == "Dark Cyber":
-        bg_color = "#0f172a"
-        text_color = "#f8fafc"
-        accent = "#38bdf8"
-    elif theme == "Royal Lavender":
-        bg_color = "#f8f5ff"
-        text_color = "#1e1b4b"
-        accent = "#7c3aed"
-    else:
-        bg_color = "#f8fafc"
-        text_color = "#0f172a"
-        accent = "#0284c7"
-
-    st.markdown(
-        f"""
+def apply_theme(theme_name: str):
+  t = THEMES.get(theme_name, THEMES["Ocean Light"])
+  st.markdown(
+      f"""
         <style>
         .stApp {{
-            background-color: {bg_color};
-            color: {text_color};
+            background-color: {t["bg"]};
+            color: {t["text"]};
         }}
-        .hero-banner {{
-            background: linear-gradient(90deg, #0f172a 0%, {accent} 100%);
-            padding: 18px 24px;
+        .metric-card {{
+            background: {t["card"]};
+            border: 1px solid #E2E8F0;
             border-radius: 12px;
-            color: white;
-            margin-bottom: 16px;
+            padding: 16px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.06);
         }}
-        .hero-banner h1 {{
-            color: white !important;
-            margin: 0;
-            font-size: 1.75rem;
-        }}
-        .hero-banner p {{
-            color: #e2e8f0;
-            margin: 4px 0 0 0;
-            font-size: 0.92rem;
-        }}
-        .skill-pill {{
+        .skill-chip {{
             display: inline-block;
-            background: {accent};
-            color: white;
-            padding: 4px 11px;
-            border-radius: 16px;
-            font-size: 0.82rem;
+            background: {t["badge_bg"]};
+            color: {t["badge_text"]};
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.85rem;
             font-weight: 600;
             margin: 3px 4px 3px 0;
-        }}
-        .lang-pill {{
-            display: inline-block;
-            background: #1e293b;
-            color: #f8fafc;
-            border: 1px solid {accent};
-            padding: 4px 11px;
-            border-radius: 16px;
-            font-size: 0.82rem;
-            font-weight: 600;
-            margin: 3px 4px 3px 0;
-        }}
-        div.stButton > button {{
-            border-radius: 8px;
-            font-weight: 600;
         }}
         </style>
         """,
-        unsafe_allow_html=True,
+      unsafe_allow_html=True,
+  )
+
+
+# ==========================================
+# SQLITE DATABASE SETUP
+# ==========================================
+DB_PATH = "resume_analyzer.db"
+
+
+def init_db():
+  conn = sqlite3.connect(DB_PATH)
+  cur = conn.cursor()
+  cur.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            password TEXT NOT NULL,
+            role TEXT DEFAULT 'User'
+        )
+    """)
+  cur.execute("""
+        CREATE TABLE IF NOT EXISTS analysis_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT,
+            candidate_name TEXT,
+            ats_score INTEGER,
+            jd_match INTEGER,
+            top_role TEXT,
+            created_at TEXT
+        )
+    """)
+  # Seed demo & admin accounts
+  cur.execute(
+      "INSERT OR IGNORE INTO users (username, email, password, role) VALUES"
+      " (?, ?, ?, ?)",
+      ("demo", "demo@user.com", "user123", "User"),
+  )
+  cur.execute(
+      "INSERT OR IGNORE INTO users (username, email, password, role) VALUES"
+      " (?, ?, ?, ?)",
+      ("admin", "admin@system.local", "sneha123", "Admin"),
+  )
+  conn.commit()
+  conn.close()
+
+
+def authenticate_user(identifier: str, password: str):
+  conn = sqlite3.connect(DB_PATH)
+  cur = conn.cursor()
+  cur.execute(
+      "SELECT username, email, role FROM users WHERE (username = ? OR email = ?)"
+      " AND password = ?",
+      (identifier.strip(), identifier.strip(), password.strip()),
+  )
+  row = cur.fetchone()
+  conn.close()
+  return row
+
+
+def register_user(username: str, email: str, password: str) -> tuple[bool, str]:
+  if not username or not email or not password:
+    return False, "All fields are required."
+  try:
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO users (username, email, password, role) VALUES (?, ?, ?,"
+        " 'User')",
+        (username.strip(), email.strip(), password.strip()),
     )
+    conn.commit()
+    conn.close()
+    return True, "Account created successfully. Please sign in."
+  except sqlite3.IntegrityError:
+    return False, "Username or email already exists."
 
 
-def extract_pdf_text(uploaded_file):
-    resource_manager = PDFResourceManager()
-    fake_file_handle = io.StringIO()
-    converter = TextConverter(resource_manager, fake_file_handle, laparams=LAParams())
-    page_interpreter = PDFPageInterpreter(resource_manager, converter)
+def log_analysis(
+    username: str,
+    candidate_name: str,
+    ats_score: int,
+    jd_match: int,
+    top_role: str,
+):
+  conn = sqlite3.connect(DB_PATH)
+  cur = conn.cursor()
+  cur.execute(
+      """
+        INSERT INTO analysis_logs (username, candidate_name, ats_score, jd_match, top_role, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+      (
+          username,
+          candidate_name,
+          ats_score,
+          jd_match,
+          top_role,
+          datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+      ),
+  )
+  conn.commit()
+  conn.close()
 
-    uploaded_file.seek(0)
-    file_bytes = uploaded_file.read()
-    fp = io.BytesIO(file_bytes)
-    page_no = 0
-    for page in PDFPage.get_pages(fp, caching=True, check_extractable=True):
-        page_interpreter.process_page(page)
-        page_no += 1
 
-    text = fake_file_handle.getvalue()
-    converter.close()
-    fake_file_handle.close()
-    return text, page_no
-
-
+# ==========================================
+# SKILL TAXONOMY, ALIASES & GLUED PARSER
+# ==========================================
 SKILL_CATEGORIES = {
-    "Programming Languages": ["Python", "Java", "C++", "C", "JavaScript", "PHP", "TypeScript"],
-    "Web & Frontend": ["HTML", "HTML5", "CSS", "CSS3", "React", "Bootstrap", "Tailwind", "Streamlit", "Node.js"],
-    "Backend & APIs": ["Flask", "FastAPI", "Django", "REST API", "GraphQL"],
-    "Data & AI": ["Machine Learning", "Data Science", "Pandas", "NumPy", "Matplotlib", "Deep Learning", "NLP"],
-    "Database & Core CS": ["SQL", "MySQL", "PostgreSQL", "MongoDB", "DBMS", "Data Structures", "Algorithms", "Operating System", "Computer Networks", "OOP"],
-    "Tools & Cloud": ["Git", "GitHub", "Linux", "Cloud Computing", "AWS", "Docker", "Kubernetes", "Render", "Android"],
+    "Programming Languages": [
+        "Python",
+        "Java",
+        "C++",
+        "C",
+        "C#",
+        "JavaScript",
+        "TypeScript",
+        "Go",
+        "Rust",
+        "PHP",
+        "Kotlin",
+        "Swift",
+    ],
+    "Web & Frontend": [
+        "HTML5",
+        "HTML",
+        "CSS",
+        "CSS3",
+        "React",
+        "Next.js",
+        "Angular",
+        "Vue.js",
+        "Bootstrap",
+        "Tailwind",
+        "Streamlit",
+        "Gradio",
+        "Node.js",
+        "Express",
+        "Django",
+        "Flask",
+        "FastAPI",
+        "REST API",
+    ],
+    "Database & Core CS": [
+        "SQL",
+        "MySQL",
+        "PostgreSQL",
+        "SQLite",
+        "MongoDB",
+        "NoSQL",
+        "Data Structures",
+        "Algorithms",
+        "OOP",
+        "Operating Systems",
+        "Computer Networks",
+        "DBMS",
+    ],
+    "Data & AI": [
+        "Pandas",
+        "NumPy",
+        "SciPy",
+        "Matplotlib",
+        "Seaborn",
+        "Scikit-learn",
+        "PyTorch",
+        "TensorFlow",
+        "NLTK",
+        "spaCy",
+        "Machine Learning",
+        "Deep Learning",
+        "Data Science",
+        "Data Analysis",
+        "Dask",
+        "Power BI",
+        "Tableau",
+    ],
+    "Tools & Cloud": [
+        "Git",
+        "GitHub",
+        "Docker",
+        "Kubernetes",
+        "AWS",
+        "GCP",
+        "Microsoft Azure",
+        "Linux",
+        "Render",
+        "Android",
+        "VS Code",
+        "CI/CD",
+    ],
 }
 
-ALL_MASTER_SKILLS = [skill for skills in SKILL_CATEGORIES.values() for skill in skills]
+ALL_KNOWN_SKILLS = [
+    skill for skills in SKILL_CATEGORIES.values() for skill in skills
+]
 
-SPOKEN_LANGUAGES = [
+# Bidirectional alias groups so HTML5 matches HTML, CSS3 matches CSS, JS matches JavaScript, etc.
+SKILL_ALIAS_GROUPS: list[set[str]] = [
+    {"html", "html5"},
+    {"css", "css3"},
+    {"javascript", "js", "es6", "es6+"},
+    {"typescript", "ts"},
+    {"python", "python3", "python development"},
+    {"c++", "cpp"},
+    {"c#", "csharp", ".net", "dotnet"},
+    {"node", "node.js", "nodejs"},
+    {"react", "react.js", "reactjs"},
+    {"next", "next.js", "nextjs"},
+    {"vue", "vue.js", "vuejs"},
+    {"angular", "angularjs"},
+    {"express", "express.js", "expressjs"},
+    {"scikit-learn", "sklearn"},
+    {"postgres", "postgresql"},
+    {"mongo", "mongodb"},
+    {"aws", "amazon web services"},
+    {"gcp", "google cloud", "google cloud platform"},
+    {"azure", "microsoft azure"},
+    {"nlp", "natural language processing"},
+    {"ml", "machine learning"},
+    {"dl", "deep learning"},
+    {"ai", "artificial intelligence"},
+    {"dsa", "data structures", "algorithms", "data structures and algorithms"},
+    {"oop", "oops", "object oriented programming", "object-oriented programming"},
+    {"rest api", "rest apis", "restful api", "restful apis"},
+    {"tailwind", "tailwind css"},
+    {"bootstrap", "bootstrap 5"},
+    {"software engineering", "software development"},
+]
+
+_ALIAS_LOOKUP: dict[str, set[str]] = {}
+for _group in SKILL_ALIAS_GROUPS:
+  for _item in _group:
+    _ALIAS_LOOKUP[_item] = _group
+
+# Canonical display names when extracting from raw/glued JD text
+CANONICAL_DISPLAY_MAP: dict[str, str] = {
+    s.lower(): s for s in ALL_KNOWN_SKILLS
+}
+CANONICAL_DISPLAY_MAP.update({
+    "html": "HTML",
+    "html5": "HTML5",
+    "css": "CSS",
+    "css3": "CSS3",
+    "javascript": "JavaScript",
+    "js": "JavaScript",
+    "scikit-learn": "Scikit-learn",
+    "sklearn": "Scikit-learn",
+    "nltk": "NLTK",
+    "numpy": "NumPy",
+    "scipy": "SciPy",
+    "spacy": "spaCy",
+    "pytorch": "PyTorch",
+    "tensorflow": "TensorFlow",
+    "gcp": "GCP",
+    "aws": "AWS",
+    "microsoft azure": "Microsoft Azure",
+    "azure": "Microsoft Azure",
+    "nosql": "NoSQL",
+    "sql": "SQL",
+    "pandas": "Pandas",
+    "django": "Django",
+    "flask": "Flask",
+    "dask": "Dask",
+    "machine learning": "Machine Learning",
+    "data science": "Data Science",
+    "software engineering": "Software Engineering",
+    "software development": "Software Development",
+    "communication skills": "Communication Skills",
+}
+
+ROLE_PROFILES = {
+    "Full-Stack Web Developer": {
+        "HTML5",
+        "HTML",
+        "CSS",
+        "CSS3",
+        "JavaScript",
+        "React",
+        "Python",
+        "SQL",
+        "Git",
+        "GitHub",
+        "Bootstrap",
+        "Tailwind",
+        "REST API",
+        "Node.js",
+        "Django",
+        "Flask",
+    },
+    "Software Engineer (Core CS)": {
+        "Python",
+        "Java",
+        "C++",
+        "C",
+        "Data Structures",
+        "Algorithms",
+        "OOP",
+        "SQL",
+        "Git",
+        "GitHub",
+        "DBMS",
+        "Operating Systems",
+    },
+    "Data Analyst": {
+        "Python",
+        "SQL",
+        "Pandas",
+        "NumPy",
+        "Matplotlib",
+        "Data Analysis",
+        "Data Science",
+        "Power BI",
+        "Tableau",
+        "Excel",
+    },
+    "Python Backend Developer": {
+        "Python",
+        "Django",
+        "Flask",
+        "FastAPI",
+        "SQL",
+        "PostgreSQL",
+        "NoSQL",
+        "REST API",
+        "Docker",
+        "AWS",
+        "Git",
+        "Linux",
+    },
+    "Data Science & AI Engineer": {
+        "Python",
+        "Pandas",
+        "NumPy",
+        "SciPy",
+        "Scikit-learn",
+        "PyTorch",
+        "TensorFlow",
+        "NLTK",
+        "spaCy",
+        "Machine Learning",
+        "Deep Learning",
+        "Data Science",
+        "Dask",
+    },
+}
+
+KNOWN_LANGUAGES = [
     "English",
     "Hindi",
     "Marathi",
@@ -329,433 +423,593 @@ SPOKEN_LANGUAGES = [
     "Telugu",
     "Kannada",
     "Bengali",
-    "French",
     "German",
-    "Japanese",
+    "French",
+    "Spanish",
 ]
 
 
-def extract_candidate_name(resume_text):
-    ignored_headers = {"resume", "curriculum vitae", "cv", "profile", "summary", "objective"}
-    lines = [line.strip() for line in resume_text.split("\n") if line.strip()]
-    for line in lines[:5]:
-        cleaned = re.sub(r"[^A-Za-z\s.]", "", line).strip()
-        if not cleaned or cleaned.lower() in ignored_headers:
-            continue
-        if "@" in line or re.search(r"\d{4,}", line):
-            continue
-        words = cleaned.split()
-        if 1 <= len(words) <= 4 and len(cleaned) <= 35:
-            return cleaned
-    return "Candidate"
+def _normalize_token(skill: str) -> str:
+  return re.sub(r"\s+", " ", skill.strip().lower())
 
 
-def extract_languages(text):
-    found = []
-    for lang in SPOKEN_LANGUAGES:
-        pattern = rf"(?<!\w){re.escape(lang)}(?!\w)"
-        if re.search(pattern, text, re.IGNORECASE) and lang not in found:
-            found.append(lang)
-    return found
+def _expanded_variants(skill: str) -> set[str]:
+  norm = _normalize_token(skill)
+  if not norm:
+    return set()
+  return set(_ALIAS_LOOKUP.get(norm, {norm}))
 
 
-def render_sidebar_auth():
-    user = st.session_state.current_user
-    if st.session_state.logged_in:
-        st.sidebar.markdown(f"### 👋 {user['name']}")
-        st.sidebar.caption(f"Role: `{user['role']}`")
-        if st.sidebar.button("Logout", use_container_width=True):
-            st.session_state.logged_in = False
-            st.session_state.current_user = {"id": "guest", "name": "Guest User", "role": "Guest"}
-            st.rerun()
+def split_glued_skills_text(raw_text: str) -> str:
+  """
+    Splits concatenated/glued skill strings (e.g., 'cssscikit-learnnltknumpy...')
+    into space-separated tokens so RegEx boundary matching works cleanly.
+    """
+  if not raw_text:
+    return ""
+  # Sort longest-first so 'scikit-learn' matches before 'c' or 'learn'
+  vocabulary = sorted(CANONICAL_DISPLAY_MAP.keys(), key=len, reverse=True)
+  processed = raw_text
+  for term in vocabulary:
+    if len(term) < 2:
+      continue
+    escaped = re.escape(term)
+    processed = re.sub(
+        rf"(?i)({escaped})",
+        r" \1 ",
+        processed,
+    )
+  return re.sub(r"\s+", " ", processed).strip()
+
+
+def extract_skills_from_text(text: str, is_jd: bool = False) -> list[str]:
+  if not text:
+    return []
+  searchable_text = split_glued_skills_text(text) if is_jd else text
+  lower_text = searchable_text.lower()
+
+  found: list[str] = []
+  seen_norms: set[str] = set()
+
+  # Longest terms first to avoid partial overlaps (e.g., JavaScript before Java)
+  sorted_terms = sorted(CANONICAL_DISPLAY_MAP.keys(), key=len, reverse=True)
+  for term in sorted_terms:
+    # Skip single-letter 'c' in noisy JD prose unless isolated
+    if term == "c" and is_jd:
+      continue
+    pattern = rf"(?<![a-z0-9+#]){re.escape(term)}(?![a-z0-9+#])"
+    if re.search(pattern, lower_text):
+      display_name = CANONICAL_DISPLAY_MAP[term]
+      norm_key = _normalize_token(display_name)
+      if norm_key not in seen_norms:
+        seen_norms.add(norm_key)
+        found.append(display_name)
+  return found
+
+
+def compute_jd_skill_gap(
+    resume_skills: Iterable[str],
+    jd_skills: Iterable[str],
+) -> dict[str, list[str]]:
+  """
+    Computes matched and missing JD skills using bidirectional alias equivalence.
+    For example, HTML5 in resume matches HTML in JD.
+    """
+  resume_list = [s.strip() for s in resume_skills if s and s.strip()]
+  jd_list = [s.strip() for s in jd_skills if s and s.strip()]
+
+  available_variants: set[str] = set()
+  for r_skill in resume_list:
+    available_variants.update(_expanded_variants(r_skill))
+
+  matched: list[str] = []
+  missing: list[str] = []
+  seen_matched: set[str] = set()
+  seen_missing: set[str] = set()
+
+  for jd_skill in jd_list:
+    jd_variants = _expanded_variants(jd_skill)
+    dedup_key = _normalize_token(jd_skill)
+    if jd_variants & available_variants:
+      if dedup_key not in seen_matched:
+        seen_matched.add(dedup_key)
+        matched.append(jd_skill)
     else:
-        st.sidebar.markdown("### 🔐 Account (Optional)")
-        auth_tab1, auth_tab2 = st.sidebar.tabs(["Login", "Sign Up"])
+      if dedup_key not in seen_missing:
+        seen_missing.add(dedup_key)
+        missing.append(jd_skill)
 
-        with auth_tab1:
-            login_id = st.text_input("Email or Username", key="sb_login_id", placeholder="demo@user.com or admin")
-            login_pass = st.text_input("Password", type="password", key="sb_login_pass")
-            if st.button("Sign In", use_container_width=True):
-                record = get_user(login_id.strip())
-                if record and record["password"] == hash_password(login_pass):
-                    st.session_state.logged_in = True
-                    st.session_state.current_user = {
-                        "id": record["id"],
-                        "name": record["name"],
-                        "role": record["role"],
-                    }
-                    st.success(f"Logged in as {record['name']}")
-                    time.sleep(0.4)
-                    st.rerun()
-                else:
-                    st.error("Invalid credentials.")
-            st.caption("Demo: `demo@user.com` / `user123` | Admin: `admin` / `sneha123`")
-
-        with auth_tab2:
-            new_name = st.text_input("Full Name", key="sb_new_name")
-            new_email = st.text_input("Email", key="sb_new_email")
-            new_pass = st.text_input("Password", type="password", key="sb_new_pass")
-            if st.button("Create Account", use_container_width=True):
-                clean_email = new_email.strip()
-                if not new_name.strip() or not clean_email or not new_pass:
-                    st.warning("Please fill in all fields.")
-                elif not create_user(clean_email, new_name.strip(), new_pass):
-                    st.error("An account with this email already exists.")
-                else:
-                    st.success("Account created! Switch to the Login tab to sign in.")
+  return {"matched": matched, "missing": missing}
 
 
-def run():
-    apply_dynamic_theme()
-    user = st.session_state.current_user
+def compute_role_matches(resume_skills: list[str]) -> dict[str, int]:
+  available_variants: set[str] = set()
+  for skill in resume_skills:
+    available_variants.update(_expanded_variants(skill))
 
-    st.markdown(
-        f"""
-        <div class="hero-banner">
-            <h1>AI Resume Analyzer & Recruitment Dashboard</h1>
-            <p>{tr("hero_subtitle")}: <b>{user['name']}</b> ({user['role']}) • Language: <b>{st.session_state.ui_lang}</b> • {tr("threshold_label")}: <b>{st.session_state.ats_threshold}%</b></p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+  scores: dict[str, int] = {}
+  for role, req_skills in ROLE_PROFILES.items():
+    # Deduplicate alias equivalents within role requirements
+    canonical_reqs: list[set[str]] = []
+    covered_tokens: set[str] = set()
+    for req in req_skills:
+      norm = _normalize_token(req)
+      if norm not in covered_tokens:
+        variants = _expanded_variants(req)
+        covered_tokens.update(variants)
+        canonical_reqs.append(variants)
+
+    matched_count = sum(
+        1 for group in canonical_reqs if group & available_variants
+    )
+    pct = (
+        round((matched_count / len(canonical_reqs)) * 100)
+        if canonical_reqs
+        else 0
+    )
+    scores[role] = min(100, pct)
+
+  return dict(sorted(scores.items(), key=lambda x: x[1], reverse=True))
+
+
+def compute_ats_score(
+    resume_text: str,
+    resume_skills: list[str],
+    jd_match_pct: int,
+    has_jd: bool,
+) -> int:
+  score = 0
+  # Section & contact completeness (up to 40 pts)
+  if re.search(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", resume_text):
+    score += 10
+  if re.search(r"(\+?\d[\d\s-]{8,14})", resume_text):
+    score += 10
+  for section in ["education", "project", "skill", "experience", "certification"]:
+    if section in resume_text.lower():
+      score += 4
+
+  # Skill depth (up to 30 pts)
+  score += min(30, len(resume_skills) * 2)
+
+  # JD alignment or general readiness (up to 30 pts)
+  if has_jd:
+    score += round((jd_match_pct / 100) * 30)
+  else:
+    score += 30
+
+  return min(100, score)
+
+
+def extract_candidate_metadata(resume_text: str) -> dict[str, str]:
+  lines = [line.strip() for line in resume_text.splitlines() if line.strip()]
+  name = lines[0] if lines else "Candidate"
+
+  email_match = re.search(
+      r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", resume_text
+  )
+  phone_match = re.search(r"(\+?\d[\d\s-]{8,14})", resume_text)
+
+  degree = "Not Specified"
+  for deg_pattern in [
+      r"B\.?\s?Tech",
+      r"B\.?\s?E\.?",
+      r"M\.?\s?Tech",
+      r"B\.?\s?Sc",
+      r"BCA",
+      r"MCA",
+  ]:
+    m = re.search(deg_pattern, resume_text, re.IGNORECASE)
+    if m:
+      degree = m.group(0)
+      break
+
+  return {
+      "name": name[:60],
+      "email": email_match.group(0) if email_match else "Not Found",
+      "phone": phone_match.group(0).strip() if phone_match else "Not Found",
+      "degree": degree,
+  }
+
+
+def extract_languages(resume_text: str) -> list[str]:
+  found = []
+  for lang in KNOWN_LANGUAGES:
+    if re.search(rf"\b{re.escape(lang)}\b", resume_text, re.IGNORECASE):
+      found.append(lang)
+  return found if found else ["English"]
+
+
+def read_uploaded_pdf(file_bytes: bytes) -> tuple[str, int]:
+  text = extract_text(io.BytesIO(file_bytes))
+  page_count = max(1, text.count("\x0c") + 1)
+  return text, page_count
+
+
+# ==========================================
+# SESSION STATE INITIALIZATION
+# ==========================================
+init_db()
+
+if "user" not in st.session_state:
+  st.session_state.user = {"username": "Guest", "role": "Guest"}
+if "skills" not in st.session_state:
+  st.session_state.skills = []
+if "languages" not in st.session_state:
+  st.session_state.languages = []
+if "last_file_key" not in st.session_state:
+  st.session_state.last_file_key = None
+
+# ==========================================
+# SIDEBAR: ACCOUNT & WORKSPACE SETTINGS
+# ==========================================
+with st.sidebar:
+  st.markdown("### 🔐 Account (Optional)")
+  auth_tab_login, auth_tab_signup = st.tabs(["Login", "Sign Up"])
+
+  with auth_tab_login:
+    login_id = st.text_input(
+        "Email or Username", placeholder="demo@user.com or admin"
+    )
+    login_pw = st.text_input("Password", type="password", key="login_pw")
+    if st.button("Sign In", use_container_width=True):
+      user_row = authenticate_user(login_id, login_pw)
+      if user_row:
+        st.session_state.user = {
+            "username": user_row[0],
+            "email": user_row[1],
+            "role": user_row[2],
+        }
+        st.success(f"Signed in as {user_row[0]} ({user_row[2]})")
+      else:
+        st.error("Invalid credentials.")
+    st.caption("Demo: demo@user.com / user123 | Admin: admin / sneha123")
+
+  with auth_tab_signup:
+    new_user = st.text_input("Username", key="su_user")
+    new_email = st.text_input("Email", key="su_email")
+    new_pw = st.text_input("Password", type="password", key="su_pw")
+    if st.button("Create Account", use_container_width=True):
+      ok, msg = register_user(new_user, new_email, new_pw)
+      if ok:
+        st.success(msg)
+      else:
+        st.error(msg)
+
+  st.divider()
+  portal_options = ["User Portal"]
+  if st.session_state.user.get("role") == "Admin":
+    portal_options.append("Admin Analytics")
+  selected_portal = st.selectbox("Navigation", portal_options)
+
+  with st.expander("Workspace & Language Settings", expanded=True):
+    interface_lang = st.selectbox("Interface Language", ["English"], index=0)
+    selected_theme = st.selectbox("Theme", list(THEMES.keys()), index=0)
+    ats_threshold = st.slider(
+        "ATS Shortlist Threshold (%)",
+        min_value=50,
+        max_value=95,
+        value=70,
+        step=5,
     )
 
-    render_sidebar_auth()
+  st.caption("Built by Sneha Bhusari • SQLite Enabled")
 
-    st.sidebar.markdown("---")
-    if user["role"] == "Admin":
-        activities = ["User Portal", "Admin Dashboard", "Feedback", "About"]
+apply_theme(selected_theme)
+
+# ==========================================
+# MAIN HEADER
+# ==========================================
+st.title("AI Resume Analyzer & Recruitment Dashboard")
+st.caption(
+    f"Mode: **{st.session_state.user['username']}**"
+    f" ({st.session_state.user['role']}) • "
+    f"Language: **{interface_lang}** • "
+    f"Target ATS: **{ats_threshold}%**"
+)
+
+if selected_portal == "Admin Analytics":
+  st.subheader("Recruitment & Screening Analytics")
+  conn = sqlite3.connect(DB_PATH)
+  df_logs = pd.read_sql_query(
+      "SELECT * FROM analysis_logs ORDER BY id DESC", conn
+  )
+  conn.close()
+  if df_logs.empty:
+    st.info("No resume screening records logged yet.")
+  else:
+    st.dataframe(df_logs, use_container_width=True)
+  st.stop()
+
+# ==========================================
+# UPLOAD RESUME & TARGET JOB DESCRIPTION
+# ==========================================
+st.subheader("Upload Resume & Target Job Description")
+col_res, col_jd = st.columns(2)
+
+with col_res:
+  uploaded_resume = st.file_uploader(
+      "1. Upload Resume (PDF)",
+      type=["pdf"],
+      help="Upload a text-based PDF resume for ATS and skill extraction.",
+  )
+
+with col_jd:
+  jd_mode = st.radio(
+      "2. Target Job Description (Optional)",
+      ["Paste JD Text", "Upload JD File (PDF/TXT)"],
+      horizontal=True,
+  )
+  jd_text = ""
+  if jd_mode == "Paste JD Text":
+    jd_text = st.text_area(
+        "Paste Job Description",
+        height=180,
+        placeholder=(
+            "Paste target job description or key skills list here..."
+        ),
+    )
+  else:
+    uploaded_jd = st.file_uploader(
+        "Upload JD File (PDF/TXT)", type=["pdf", "txt"]
+    )
+    if uploaded_jd is not None:
+      if uploaded_jd.name.lower().endswith(".pdf"):
+        jd_text, _ = read_uploaded_pdf(uploaded_jd.read())
+      else:
+        jd_text = uploaded_jd.read().decode("utf-8", errors="ignore")
+
+if uploaded_resume is None:
+  st.info(
+      "Upload a PDF resume above to start ATS scoring, role fit analysis, and"
+      " JD skill gap detection."
+  )
+  st.stop()
+
+# Parse resume once per newly uploaded file
+file_bytes = uploaded_resume.getvalue()
+file_key = f"{uploaded_resume.name}_{len(file_bytes)}"
+resume_text, page_count = read_uploaded_pdf(file_bytes)
+meta = extract_candidate_metadata(resume_text)
+
+if st.session_state.last_file_key != file_key:
+  st.session_state.skills = extract_skills_from_text(resume_text, is_jd=False)
+  st.session_state.languages = extract_languages(resume_text)
+  st.session_state.last_file_key = file_key
+
+# ==========================================
+# CORE COMPUTATIONS (WITH ALIAS MATCHING)
+# ==========================================
+active_skills = st.session_state.skills
+active_languages = st.session_state.languages
+
+jd_required_skills = extract_skills_from_text(jd_text, is_jd=True)
+has_jd = bool(jd_text.strip()) and bool(jd_required_skills)
+
+if has_jd:
+  gap = compute_jd_skill_gap(active_skills, jd_required_skills)
+  matched_jd_skills = gap["matched"]
+  missing_jd_skills = gap["missing"]
+  jd_match_pct = round((len(matched_jd_skills) / len(jd_required_skills)) * 100)
+else:
+  matched_jd_skills = []
+  missing_jd_skills = []
+  jd_match_pct = 100 if not jd_text.strip() else 0
+
+role_scores = compute_role_matches(active_skills)
+top_role_name, top_role_pct = next(iter(role_scores.items()))
+ats_score = compute_ats_score(
+    resume_text, active_skills, jd_match_pct, bool(jd_text.strip())
+)
+
+st.success(
+    f"Analysis ready for **{meta['name'].upper()}** — Top Role Match:"
+    f" **{top_role_name} ({top_role_pct}%)**"
+)
+
+# ==========================================
+# KPI SUMMARY METRICS
+# ==========================================
+m1, m2, m3, m4 = st.columns(4)
+m1.metric("ATS Score", f"{ats_score}%", f"Target: {ats_threshold}%")
+m2.metric("Skills Count", len(active_skills))
+m3.metric("Languages Found", len(active_languages))
+m4.metric("JD Match", f"{jd_match_pct}%")
+
+# ==========================================
+# NAVIGATION TABS
+# ==========================================
+tab_overview, tab_skills, tab_export, tab_interview = st.tabs([
+    "Overview & Role Fit",
+    "Skills & Languages",
+    "Workflow & Export",
+    "Interview Prep",
+])
+
+# ---------- TAB 1: OVERVIEW & ROLE FIT ----------
+with tab_overview:
+  c_left, c_right = st.columns([1, 1.3])
+  with c_left:
+    st.subheader("Candidate Details")
+    st.write(f"**Name:** {meta['name'].upper()}")
+    st.write(f"**Email:** {meta['email']}")
+    st.write(f"**Phone:** {meta['phone']}")
+    st.write(f"**Degree:** {meta['degree']}")
+    st.write(f"**Languages:** {', '.join(active_languages)}")
+    st.write(f"**Pages:** {page_count}")
+
+    st.subheader("Threshold Status")
+    st.progress(ats_score / 100)
+    if ats_score >= ats_threshold:
+      st.success(f"Meets threshold ({ats_threshold}%).")
     else:
-        activities = ["User Portal", "Feedback", "About"]
+      st.warning(
+          f"Below threshold ({ats_threshold}%). Add missing JD keywords to"
+          " improve fit."
+      )
 
-    choice = st.sidebar.selectbox("Navigation", activities)
+  with c_right:
+    st.subheader("Role Match Breakdown")
+    for role, pct in role_scores.items():
+      st.write(f"**{role}:** {pct}%")
+      st.progress(pct / 100)
 
-    with st.sidebar.expander("Workspace & Language Settings", expanded=True):
-        st.session_state.ui_lang = st.selectbox(
-            "Interface Language",
-            ["English", "Hinglish"],
-            index=["English", "Hinglish"].index(st.session_state.ui_lang),
-        )
-        st.session_state.ui_theme = st.selectbox(
-            "Theme",
-            ["Ocean Light", "Royal Lavender", "Dark Cyber"],
-            index=["Ocean Light", "Royal Lavender", "Dark Cyber"].index(st.session_state.ui_theme),
-        )
-        st.session_state.ats_threshold = st.slider(
-            "ATS Shortlist Threshold (%)",
-            min_value=50,
-            max_value=95,
-            value=st.session_state.ats_threshold,
-            step=5,
-        )
+# ---------- TAB 2: SKILLS & LANGUAGES ----------
+with tab_skills:
+  st.subheader("Detected Skills")
+  st.caption(
+      "Edit or add skills to recalculate role fit, JD match, and ATS score:"
+  )
 
-    st.sidebar.markdown("---")
-    st.sidebar.caption("Built by Sneha Bhusari • SQLite Enabled")
+  # Removable skill pills
+  if active_skills:
+    cols = st.columns(6)
+    for idx, sk in enumerate(list(active_skills)):
+      if cols[idx % 6].button(f"{sk} ✕", key=f"rm_sk_{sk}_{idx}"):
+        st.session_state.skills.remove(sk)
+        st.rerun()
 
-    if choice == "User Portal":
-        st.subheader(tr("upload_heading"))
+  new_skill_input = st.text_input(
+      "Add Skill",
+      placeholder="Type skill & press Enter (e.g., Flask, Docker, AWS)",
+      key="add_skill_box",
+  )
+  if new_skill_input.strip():
+    clean_sk = new_skill_input.strip()
+    if clean_sk.lower() not in {s.lower() for s in st.session_state.skills}:
+      st.session_state.skills.append(clean_sk)
+      st.rerun()
 
-        col_up1, col_up2 = st.columns(2)
-        with col_up1:
-            uploaded_file = st.file_uploader(tr("upload_resume"), type=["pdf"])
-        with col_up2:
-            jd_option = st.radio(
-                tr("jd_option"),
-                ["Paste JD Text", "Upload JD File (PDF/TXT)"],
-                horizontal=True,
-            )
-            jd_text = ""
-            if jd_option == "Paste JD Text":
-                jd_text = st.text_area(
-                    tr("jd_paste_label"),
-                    height=105,
-                    placeholder=tr("jd_paste_placeholder"),
-                )
-            else:
-                jd_file = st.file_uploader(tr("jd_file_label"), type=["pdf", "txt"])
-                if jd_file is not None:
-                    if jd_file.name.endswith(".pdf"):
-                        jd_text, _ = extract_pdf_text(jd_file)
-                    else:
-                        jd_text = jd_file.read().decode("utf-8", errors="ignore")
+  # Categorized breakdown
+  st.markdown("---")
+  for cat_name, cat_items in SKILL_CATEGORIES.items():
+    cat_variants = {v for item in cat_items for v in _expanded_variants(item)}
+    matched_in_cat = [
+        s for s in active_skills if _expanded_variants(s) & cat_variants
+    ]
+    if matched_in_cat:
+      st.write(f"**{cat_name}:** {', '.join(matched_in_cat)}")
 
-        if uploaded_file is not None:
-            resume_text, total_pages = extract_pdf_text(uploaded_file)
+  st.markdown("---")
+  st.subheader("Detected Languages")
+  st.caption("Detected or spoken languages (editable):")
+  if active_languages:
+    l_cols = st.columns(6)
+    for idx, lg in enumerate(list(active_languages)):
+      if l_cols[idx % 6].button(f"{lg} ✕", key=f"rm_lg_{lg}_{idx}"):
+        st.session_state.languages.remove(lg)
+        st.rerun()
 
-            if not resume_text.strip():
-                st.error(tr("empty_pdf_err"))
-                st.stop()
+  new_lang_input = st.text_input(
+      "Add Language",
+      placeholder="Type language & press Enter",
+      key="add_lang_box",
+  )
+  if new_lang_input.strip():
+    clean_lg = new_lang_input.strip().title()
+    if clean_lg.lower() not in {l.lower() for l in st.session_state.languages}:
+      st.session_state.languages.append(clean_lg)
+      st.rerun()
 
-            email_match = re.search(r"[\w\.-]+@[\w\.-]+\.\w+", resume_text)
-            extracted_email = email_match.group(0) if email_match else "Not Found in PDF"
+  st.markdown("---")
+  st.subheader("JD Skill Gap")
+  if not jd_text.strip():
+    st.info("Paste or upload a Target Job Description to view matched and missing skills.")
+  elif not jd_required_skills:
+    st.warning("No recognizable technical skills were detected in the provided Job Description.")
+  else:
+    g1, g2 = st.columns(2)
+    with g1:
+      st.write(
+          "**Matched with JD:** "
+          + (", ".join(matched_jd_skills) if matched_jd_skills else "None")
+      )
+    with g2:
+      st.write(
+          "**Missing from Resume (for this JD):** "
+          + (", ".join(missing_jd_skills) if missing_jd_skills else "None — Full Match!")
+      )
 
-            phone_match = re.search(r"(?:\+91[\s\-]?|0)?[6-9]\d{4}[\s\-]?\d{5}", resume_text)
-            extracted_mobile = phone_match.group(0) if phone_match else "Not Found in PDF"
+# ---------- TAB 3: WORKFLOW & EXPORT ----------
+with tab_export:
+  st.subheader("Save & Export Screening Report")
+  report_payload = {
+      "candidate": meta,
+      "ats_score": ats_score,
+      "target_threshold": ats_threshold,
+      "shortlisted": ats_score >= ats_threshold,
+      "top_role": top_role_name,
+      "top_role_match_pct": top_role_pct,
+      "jd_match_pct": jd_match_pct,
+      "detected_skills": active_skills,
+      "languages": active_languages,
+      "matched_jd_skills": matched_jd_skills,
+      "missing_jd_skills": missing_jd_skills,
+  }
 
-            degree_match = re.search(
-                r"\b(B\.?Tech|M\.?Tech|B\.?E|B\.?Sc|M\.?Sc|BCA|MCA|PhD)\b",
-                resume_text,
-                re.IGNORECASE,
-            )
-            extracted_degree = degree_match.group(0) if degree_match else "Not Mentioned"
+  col_save, col_dl1, col_dl2 = st.columns(3)
+  with col_save:
+    if st.button("Save Result to SQLite Database", use_container_width=True):
+      log_analysis(
+          st.session_state.user["username"],
+          meta["name"],
+          ats_score,
+          jd_match_pct,
+          top_role_name,
+      )
+      st.success("Screening record saved to SQLite.")
 
-            extracted_name = extract_candidate_name(resume_text)
+  with col_dl1:
+    st.download_button(
+        "Download JSON Report",
+        data=json.dumps(report_payload, indent=2),
+        file_name=f"{meta['name'].replace(' ', '_')}_ATS_Report.json",
+        mime="application/json",
+        use_container_width=True,
+    )
 
-            detected_skills = []
-            for skill in ALL_MASTER_SKILLS:
-                pattern = rf"(?<!\w){re.escape(skill)}(?!\w)"
-                if re.search(pattern, resume_text, re.IGNORECASE) and skill not in detected_skills:
-                    detected_skills.append(skill)
+  with col_dl2:
+    csv_df = pd.DataFrame([{
+        "Candidate": meta["name"],
+        "Email": meta["email"],
+        "ATS Score (%)": ats_score,
+        "JD Match (%)": jd_match_pct,
+        "Top Role": top_role_name,
+        "Skills Count": len(active_skills),
+        "Matched JD Skills": ", ".join(matched_jd_skills),
+        "Missing JD Skills": ", ".join(missing_jd_skills),
+    }])
+    st.download_button(
+        "Download CSV Summary",
+        data=csv_df.to_csv(index=False),
+        file_name=f"{meta['name'].replace(' ', '_')}_ATS_Summary.csv",
+        mime="text/csv",
+        use_container_width=True,
+    )
 
-            detected_languages = extract_languages(resume_text)
-
-            file_state_key = f"{uploaded_file.name}_{uploaded_file.size}"
-            if st.session_state.get("active_file_key") != file_state_key:
-                st.session_state.active_file_key = file_state_key
-                st.session_state.edited_skills = detected_skills
-                st.session_state.edited_languages = detected_languages
-
-            active_skills = st.session_state.edited_skills
-            active_languages = st.session_state.edited_languages
-
-            jd_required_skills = []
-            jd_matched_skills = []
-            jd_missing_skills = []
-            jd_match_score = None
-
-            if jd_text.strip():
-                for skill in ALL_MASTER_SKILLS:
-                    pattern = rf"(?<!\w){re.escape(skill)}(?!\w)"
-                    if re.search(pattern, jd_text, re.IGNORECASE) and skill not in jd_required_skills:
-                        jd_required_skills.append(skill)
-
-                if jd_required_skills:
-                    jd_matched_skills = [s for s in jd_required_skills if s in active_skills]
-                    jd_missing_skills = [s for s in jd_required_skills if s not in active_skills]
-                    jd_match_score = round((len(jd_matched_skills) / len(jd_required_skills)) * 100)
-                else:
-                    jd_words = set(re.findall(r"\b[a-zA-Z]{4,}\b", jd_text.lower()))
-                    res_words = set(re.findall(r"\b[a-zA-Z]{4,}\b", resume_text.lower()))
-                    common = jd_words.intersection(res_words)
-                    jd_match_score = round((len(common) / max(len(jd_words), 1)) * 100)
-
-            role_blueprints = {
-                "Python Backend Developer": ["Python", "Flask", "FastAPI", "Django", "SQL", "REST API", "Git", "Linux"],
-                "Full-Stack Web Developer": ["HTML", "HTML5", "CSS", "JavaScript", "React", "Bootstrap", "Tailwind", "SQL"],
-                "Data Science & AI Engineer": ["Python", "Machine Learning", "Data Science", "Pandas", "NumPy", "Deep Learning", "NLP"],
-                "Data Analyst": ["Python", "SQL", "MySQL", "Pandas", "NumPy", "Matplotlib", "DBMS"],
-                "Software Engineer (Core CS)": ["Java", "C++", "Python", "Data Structures", "Algorithms", "OOP", "Operating System", "Computer Networks"],
-            }
-
-            role_scores = {}
-            for role, req_skills in role_blueprints.items():
-                matched_count = sum(1 for s in req_skills if s in active_skills)
-                role_scores[role] = round((matched_count / len(req_skills)) * 100)
-
-            sorted_roles = sorted(role_scores.items(), key=lambda x: x[1], reverse=True)
-            best_role, best_score = sorted_roles[0]
-
-            skill_score = min(len(active_skills) * 3, 60)
-            contact_score = (10 if extracted_email != "Not Found in PDF" else 0) + (
-                10 if extracted_mobile != "Not Found in PDF" else 0
-            )
-            degree_score = 10 if extracted_degree != "Not Mentioned" else 0
-
-            sections = ["experience", "projects", "internship", "certifications", "education", "languages"]
-            found_sections = sum(1 for sec in sections if sec in resume_text.lower())
-            section_score = min(found_sections * 2, 10)
-
-            base_ats_score = skill_score + contact_score + degree_score + section_score
-            calculated_score = (
-                round((base_ats_score * 0.5) + (jd_match_score * 0.5))
-                if jd_match_score is not None
-                else base_ats_score
-            )
-
-            record_key = f"{uploaded_file.name}_{calculated_score}_{best_role}_{','.join(active_languages)}"
-            if st.session_state.last_saved_key != record_key:
-                save_analysis_record(
-                    extracted_name,
-                    extracted_email,
-                    extracted_mobile,
-                    extracted_degree,
-                    best_role,
-                    calculated_score,
-                    active_skills,
-                    active_languages,
-                )
-                st.session_state.last_saved_key = record_key
-
-            st.success(tr("analysis_ready", name=extracted_name, role=best_role, score=best_score))
-
-            kpi1, kpi2, kpi3, kpi4 = st.columns(4)
-            kpi1.metric("ATS Score", f"{calculated_score}%", delta=f"Target: {st.session_state.ats_threshold}%")
-            kpi2.metric("Skills Count", f"{len(active_skills)}")
-            kpi3.metric("Languages Found", f"{len(active_languages)}")
-            kpi4.metric(
-                "JD Match",
-                f"{jd_match_score}%" if jd_match_score is not None else "No JD",
-            )
-
-            tab1, tab2, tab3, tab4 = st.tabs([
-                tr("tab1"),
-                tr("tab2"),
-                tr("tab3"),
-                tr("tab4"),
-            ])
-
-            with tab1:
-                col1, col2 = st.columns(2)
-                with col1:
-                    st.markdown(f"#### {tr('candidate_details')}")
-                    st.write(f"**Name:** {extracted_name}")
-                    st.write(f"**Email:** {extracted_email}")
-                    st.write(f"**Phone:** {extracted_mobile}")
-                    st.write(f"**Degree:** {extracted_degree}")
-                    st.write(f"**Languages:** {', '.join(active_languages) if active_languages else 'Not Listed'}")
-                    st.write(f"**Pages:** {total_pages}")
-
-                    st.markdown(f"#### {tr('threshold_status')}")
-                    st.progress(min(calculated_score, 100) / 100.0)
-                    if calculated_score >= st.session_state.ats_threshold:
-                        st.success(f"Meets threshold ({st.session_state.ats_threshold}%).")
-                    else:
-                        st.warning(f"Below threshold ({st.session_state.ats_threshold}%).")
-
-                with col2:
-                    st.markdown(f"#### {tr('role_breakdown')}")
-                    for role, score in sorted_roles:
-                        st.progress(min(score, 100) / 100.0, text=f"{role}: {score}%")
-
-            with tab2:
-                st.markdown(f"#### {tr('detected_skills')}")
-                updated_skills = st_tags(
-                    label="Edit or add skills to recalculate role fit and ATS score:",
-                    text="Type skill & press Enter",
-                    value=active_skills,
-                    key="skills_tag_editor",
-                )
-                if updated_skills != active_skills:
-                    st.session_state.edited_skills = updated_skills
-                    st.rerun()
-
-                if active_skills:
-                    pills_html = "".join([f'<span class="skill-pill">{s}</span>' for s in active_skills])
-                    st.markdown(pills_html, unsafe_allow_html=True)
-                    st.write("")
-
-                    cat_cols = st.columns(3)
-                    idx = 0
-                    for category, cat_skills in SKILL_CATEGORIES.items():
-                        matched_in_cat = [s for s in cat_skills if s in active_skills]
-                        if matched_in_cat:
-                            with cat_cols[idx % 3]:
-                                st.markdown(f"**{category}**")
-                                st.write(", ".join(matched_in_cat))
-                            idx += 1
-                else:
-                    st.info("No technical skills detected yet. Add skills above or upload a skill-rich resume.")
-
-                st.markdown("---")
-                st.markdown(f"#### {tr('detected_languages')}")
-                updated_languages = st_tags(
-                    label="Detected or spoken languages (editable):",
-                    text="Type language & press Enter",
-                    value=active_languages,
-                    key="languages_tag_editor",
-                )
-                if updated_languages != active_languages:
-                    st.session_state.edited_languages = updated_languages
-                    st.rerun()
-
-                if active_languages:
-                    lang_pills_html = "".join([f'<span class="lang-pill">{lang}</span>' for lang in active_languages])
-                    st.markdown(lang_pills_html, unsafe_allow_html=True)
-                else:
-                    st.caption("No spoken languages explicitly found in resume text.")
-
-                st.markdown("---")
-                st.markdown(f"#### {tr('jd_gap')}")
-                if jd_text.strip():
-                    col_g1, col_g2 = st.columns(2)
-                    with col_g1:
-                        st.write("**Matched with JD:**", ", ".join(jd_matched_skills) if jd_matched_skills else "None")
-                    with col_g2:
-                        st.write("**Missing from Resume (for this JD):**", ", ".join(jd_missing_skills) if jd_missing_skills else "None")
-                else:
-                    st.caption("Paste or upload a Job Description above to see exact skill matches and gaps.")
-
-            with tab3:
-                st.markdown(f"#### {tr('hiring_sim')}")
-                decision = st.radio(
-                    "Stage:",
-                    ["Shortlist for Technical Round", "Hold for Future Role", "Not Fit for Current Role"],
-                )
-                st.caption(f"Selected stage: **{decision}**")
-
-                st.markdown(f"#### {tr('export_report')}")
-                report_text = (
-                    "AI RESUME ANALYSIS REPORT\n"
-                    f"Name: {extracted_name}\n"
-                    f"Email: {extracted_email}\n"
-                    f"Phone: {extracted_mobile}\n"
-                    f"Degree: {extracted_degree}\n"
-                    f"Languages: {', '.join(active_languages) or 'None'}\n"
-                    f"Top Role: {best_role} ({best_score}%)\n"
-                    f"ATS Score: {calculated_score}%\n"
-                    f"Skills: {', '.join(active_skills) or 'None'}\n"
-                    f"JD Missing Skills: {', '.join(jd_missing_skills) if jd_text.strip() else 'No JD provided'}\n"
-                )
-                st.download_button(
-                    label="Download TXT Report",
-                    data=report_text,
-                    file_name=f"ATS_Report_{extracted_name.replace(' ', '_')}.txt",
-                    mime="text/plain",
-                )
-
-            with tab4:
-                st.markdown(f"#### {tr('learning_res')}")
-                st.markdown("- [System Design & Architecture For Beginners (FreeCodeCamp)](https://www.youtube.com/watch?v=F2FmTdLtb_4)")
-                st.markdown("- [How to Crack Technical Coding Interviews (Google Engineers)](https://www.youtube.com/watch?v=XKu_SEDAykw)")
-
-    elif choice == "Feedback":
-        st.subheader("Feedback")
-        feed_name = st.text_input("Name", value="" if user["role"] == "Guest" else user["name"])
-        feed_email = st.text_input("Email", value=user["id"] if "@" in user["id"] else "")
-        feed_score = st.slider("Rating (1 to 5)", 1, 5, 4)
-        comments = st.text_area("Comments / Suggestions")
-        if st.button("Submit Feedback"):
-            if feed_name.strip() and comments.strip():
-                st.success(tr("feedback_sub", name=feed_name.strip(), score=feed_score))
-            else:
-                st.warning(tr("feedback_warn"))
-
-    elif choice == "About":
-        st.subheader("About")
-        st.write(
-            "This is a Streamlit and SQLite resume analyzer that extracts contact info, skills, and languages from PDF resumes, evaluates role alignment, and compares profiles against optional Job Descriptions."
-        )
-
-    elif choice == "Admin Dashboard":
-        if user["role"] != "Admin":
-            st.error("This section is restricted to Admin users. Please sign in with an Admin account from the sidebar.")
-            st.stop()
-
-        st.subheader("Admin Dashboard")
-        records_df = fetch_all_records()
-        if not records_df.empty:
-            st.markdown("#### Saved Candidate Records")
-            st.dataframe(records_df, use_container_width=True)
-
-            st.markdown("#### Live Top Role Distribution")
-            role_counts = records_df["Top Role"].value_counts()
-            col_c1, col_c2 = st.columns(2)
-            with col_c1:
-                st.bar_chart(role_counts)
-            with col_c2:
-                st.line_chart(role_counts)
-        else:
-            st.info("No candidate analysis records saved in the database yet.")
-
-
-if __name__ == "__main__":
-    run()
+# ---------- TAB 4: INTERVIEW PREP ----------
+with tab_interview:
+  st.subheader("Tailored Interview Questions")
+  focus_skills = (matched_jd_skills or active_skills)[:6]
+  if not focus_skills:
+    st.info("Add or detect skills to generate tailored interview questions.")
+  else:
+    question_bank = {
+        "Python": "Explain how Python manages memory and the difference between a list, tuple, and generator.",
+        "JavaScript": "How does the JavaScript event loop handle asynchronous promises and callbacks?",
+        "React": "What is the difference between useState and useEffect, and how do you prevent unnecessary re-renders?",
+        "SQL": "Explain the difference between INNER JOIN, LEFT JOIN, and how indexing improves query performance.",
+        "HTML5": "What are semantic HTML5 tags and why are they important for accessibility and SEO?",
+        "HTML": "What are semantic HTML5 tags and why are they important for accessibility and SEO?",
+        "CSS": "Compare Flexbox and CSS Grid, and explain when you would choose one over the other.",
+        "CSS3": "Compare Flexbox and CSS Grid, and explain when you would choose one over the other.",
+        "Pandas": "How do you handle missing values and optimize memory usage on large DataFrames in Pandas?",
+        "Git": "What is the difference between git merge and git rebase, and how do you resolve merge conflicts?",
+        "Data Structures": "Compare time and space complexities of a hash map versus a balanced binary search tree.",
+        "OOP": "Explain polymorphism and encapsulation with a real-world software design example.",
+    }
+    for skill in focus_skills:
+      q = question_bank.get(
+          skill,
+          f"Walk through a project where you applied {skill} to solve a practical problem.",
+      )
+      st.markdown(f"**{skill}:** {q}")

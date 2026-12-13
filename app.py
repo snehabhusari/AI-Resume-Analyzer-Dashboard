@@ -786,37 +786,51 @@ if "interface_lang" not in st.session_state:
 # SIDEBAR: ACCOUNT & WORKSPACE SETTINGS
 # ==========================================
 with st.sidebar:
-  st.markdown("### 🔐 Account (Optional)")
-  auth_tab_login, auth_tab_signup = st.tabs(["Login", "Sign Up"])
+  if st.session_state.user["role"] != "Guest":
+    st.markdown("### 👤 User Profile")
+    st.write(f"**Username:** {st.session_state.user['username']}")
+    st.write(f"**Email:** {st.session_state.user.get('email', '')}")
+    st.write(f"**Role:** {st.session_state.user['role']}")
+    if st.button("Logout", use_container_width=True):
+      st.session_state.user = {"username": "Guest", "role": "Guest"}
+      st.rerun()
+  else:
+    st.markdown("### 🔐 Account")
+    auth_tab_login, auth_tab_signup = st.tabs(["Login", "Sign Up"])
 
-  with auth_tab_login:
-    login_id = st.text_input(
-        "Email or Username", placeholder="demo@user.com"
-    )
-    login_pw = st.text_input("Password", type="password", key="login_pw")
-    if st.button("Sign In", use_container_width=True):
-      user_row = authenticate_user(login_id, login_pw)
-      if user_row:
-        st.session_state.user = {
-            "username": user_row[0],
-            "email": user_row[1],
-            "role": user_row[2],
-        }
-        st.success(f"Signed in as {user_row[0]} ({user_row[2]})")
-      else:
-        st.error("Invalid credentials.")
-    st.caption("Demo: demo@user.com / user123")
+    with auth_tab_login:
+      login_id = st.text_input(
+          "Email or Username", placeholder="demo@user.com"
+      )
+      login_pw = st.text_input("Password", type="password", key="login_pw")
+      if st.button("Sign In", use_container_width=True):
+        user_row = authenticate_user(login_id, login_pw)
+        if user_row:
+          st.session_state.user = {
+              "username": user_row[0],
+              "email": user_row[1],
+              "role": user_row[2],
+          }
+          st.rerun()
+        else:
+          st.error("Invalid credentials.")
+      st.caption("Demo: demo@user.com / user123")
 
-  with auth_tab_signup:
-    new_user = st.text_input("Username", key="su_user")
-    new_email = st.text_input("Email", key="su_email")
-    new_pw = st.text_input("Password", type="password", key="su_pw")
-    if st.button("Create Account", use_container_width=True):
-      ok, msg = register_user(new_user, new_email, new_pw)
-      if ok:
-        st.success(msg)
-      else:
-        st.error(msg)
+    with auth_tab_signup:
+      new_user = st.text_input("Username", key="su_user")
+      new_email = st.text_input("Email", key="su_email")
+      new_pw = st.text_input("Password", type="password", key="su_pw")
+      if st.button("Create Account", use_container_width=True):
+        ok, msg = register_user(new_user, new_email, new_pw)
+        if ok:
+          st.session_state.user = {
+              "username": new_user.strip(),
+              "email": new_email.strip(),
+              "role": "User",
+          }
+          st.rerun()
+        else:
+          st.error(msg)
 
   st.divider()
   portal_options = ["User Portal"]
@@ -856,6 +870,13 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+if st.session_state.user["role"] == "Guest":
+  st.info(
+      "🔒 Please Login or Sign Up from the sidebar to access the Resume"
+      " Analyzer dashboard."
+  )
+  st.stop()
+
 if selected_portal == "Admin Analytics":
   st.subheader("Recruitment & Screening Analytics")
   conn = sqlite3.connect(DB_PATH)
@@ -872,6 +893,34 @@ if selected_portal == "Admin Analytics":
     st.subheader("Daily Candidate Intake")
     st.line_chart(df_logs.groupby(df_logs["created_at"].str[:10]).size())
   st.stop()
+
+# ==========================================
+# LOGGED-IN USER BANNER & SAVED HISTORY
+# ==========================================
+history_box = st.empty()
+
+
+def show_user_history():
+  user = st.session_state.user
+  conn = sqlite3.connect(DB_PATH)
+  df_history = pd.read_sql_query(
+      "SELECT candidate_name, ats_score, jd_match, top_role, created_at"
+      " FROM analysis_logs WHERE username = ? ORDER BY id DESC",
+      conn,
+      params=(user["username"],),
+  )
+  conn.close()
+  with history_box.container(border=True):
+    st.subheader(f"👋 Welcome, {user['username']}")
+    st.write(f"**Email:** {user.get('email', '')}  |  **Role:** {user['role']}")
+    st.markdown("**Your saved analysis records**")
+    if df_history.empty:
+      st.caption("No saved records yet.")
+    else:
+      st.dataframe(df_history, use_container_width=True, hide_index=True)
+
+
+show_user_history()
 
 # ==========================================
 # UPLOAD RESUME & TARGET JOB DESCRIPTION
@@ -1100,6 +1149,7 @@ with tab_export:
           jd_match_value,
           top_role_name,
       )
+      show_user_history()
       st.success(tr("save_ok"))
 
   with col_dl1:

@@ -1,136 +1,110 @@
-```markdown
-<div align="center">
+📄 AI Resume Analyzer & Recruitment Dashboard
 
-# 🤖 AI Resume Analyzer & Recruitment Dashboard
+Live Demo
+GitHub Repo
+Author
 
-**An automated ATS Resume Screening & Recruitment Intelligence platform built with Python & Streamlit.**
+[!IMPORTANT]
+Try the deployed app here: AI Resume Analyzer Live Demo
 
-[![Live Demo](https://img.shields.io/badge/🚀_Live_Demo-Render-46E3B7?style=for-the-badge)](https://ai-resume-analyzer-dashboard-2.onrender.com/)
-[![Python](https://img.shields.io/badge/Python-3.8+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/)
-[![Pandas](https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white)](https://pandas.pydata.org/)
-[![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](https://github.com/snehabhusari/AI-Resume-Analyzer-Dashboard/blob/main/LICENSE)
+📚 Contents
+Overview
+Features
+Pipeline
+Stack
+Setup
+Structure
+Roadmap
+Author
+🔎 Overview
 
-[View Live App](https://ai-resume-analyzer-dashboard-2.onrender.com/) · [Report Bug](https://github.com/snehabhusari/AI-Resume-Analyzer-Dashboard/issues) · [Request Feature](https://github.com/snehabhusari/AI-Resume-Analyzer-Dashboard/issues)
+AI Resume Analyzer is a Streamlit web app that reads PDF resumes, extracts contact details, matches technical skills and highlights missing industry tools. It also provides an admin dashboard to view candidate trends and skill distribution.
 
-</div>
+✨ Features
+Feature	What it does
+📑 Dynamic PDF Parsing	Extracts raw text lines and counts total pages using pdfminer3
+📬 Contact Mining	Finds email addresses and phone numbers with Python RegEx
+🎯 Skill Matching	Scans for core skills such as Python, SQL, DSA and Java, ignoring letter case
+🧠 Skill Gap Evaluation	Flags missing tools such as Docker, Kubernetes and AWS Cloud, then recommends learning paths
+📊 Admin Analytics	Shows candidate intake trends and skill distribution through interactive bar and line charts
 
----
+[!TIP]
+Upload a text based PDF for the best results. Scanned image resumes may not contain readable text.
 
-## 📌 Project Overview
+⚙️ Pipeline
+Yes
+No
+📤 Upload PDF Resume
+📑 Extract Text and Page Count pdfminer3
+📬 Extract Email and Phone RegEx
+🎯 Match Core Skills Case Insensitive
+Missing industry tools?
+🧠 Flag Gaps and Recommend Upskilling
+✅ Show Skill Profile
+📊 Admin Analytics Dashboard
+🛠️ Stack
+Technology	Purpose
+Python	Core application logic
+Streamlit	Web interface and charts
+Pdfminer3	PDF text extraction
+Pandas	Data handling and analytics
+RegEx (re)	Contact and pattern extraction
+🚀 Setup
 
-Recruiters and hiring teams spend hours manually screening resumes. **AI Resume Analyzer & Recruitment Dashboard** automates candidate evaluation by parsing uploaded PDF resumes, extracting contact information and core technical skills, identifying missing industry-standard tools, and visualizing applicant insights through an interactive Admin Analytics Dashboard.
+[!NOTE]
+You need Python 3, pip and Git installed on your system.
 
----
-
-## ✨ Key Features
-
-- 📄 **Dynamic PDF Text Parsing:** Automatically extracts raw text lines and computes total page counts directly from uploaded PDF resumes using `pdfminer3`.
-- 🔍 **Contact Information Mining:** Uses Python Regular Expressions (`RegEx`) to accurately detect and extract email addresses and phone numbers.
-- 🎯 **Case-Insensitive Skill Matching:** Scans resume content against core technical keywords (e.g., *Python, SQL, DSA, Java*) for fast candidate shortlisting.
-- 🧠 **AI Skill Gap Evaluation:** Flags missing high-demand industry tools (such as *Docker, Kubernetes, AWS Cloud*) and suggests targeted upskilling paths.
-- 📊 **Enterprise Admin Analytics:** Converts candidate screening metrics into live visual distributions using interactive Bar and Line charts.
-
----
-
-## 🔄 System Architecture
-
-```text
-┌───────────────────┐     ┌─────────────────────────┐     ┌────────────────────────┐
-│ Upload PDF Resume │ ──▶ │ Pdfminer3 Text Extraction│ ──▶ │ RegEx & Keyword Engine │
-└───────────────────┘     └─────────────────────────┘     └────────────────────────┘
-                                                                       │
-┌───────────────────┐     ┌─────────────────────────┐                  ▼
-│ Admin Analytics UI│ ◀── │ Pandas Data Aggregation │ ◀── ┌────────────────────────┐
-└───────────────────┘     └─────────────────────────┘     │ Skill & Gap Evaluation │
-                                                          └────────────────────────┘
-
-```
-
----
-
-## 🛠️ Tech Stack
-
-| Component | Technology | Role in Project |
-| --- | --- | --- |
-| **Language** | Python | Core backend logic and string processing |
-| **Frontend UI** | Streamlit | Interactive web interface and admin dashboard |
-| **PDF Parser** | Pdfminer3 | Extracting text and page metadata from PDFs |
-| **Data Processing** | Pandas | Structuring candidate metrics and analytics |
-| **Pattern Matching** | RegEx (`re`) | Mining emails, phone numbers, and skills |
-
----
-
-## 🚀 Interactive Setup & Usage Guide
-
-1. **Clone the repository:**
-```bash
-git clone [https://github.com/snehabhusari/AI-Resume-Analyzer-Dashboard.git](https://github.com/snehabhusari/AI-Resume-Analyzer-Dashboard.git)
+Clone the repository
+bash
+git clone https://github.com/snehabhusari/AI-Resume-Analyzer-Dashboard.git
+Open the project folder
+bash
 cd AI-Resume-Analyzer-Dashboard
-
-```
-
-
-2. **Create and activate a virtual environment (Recommended):**
-```bash
+Create a virtual environment
+bash
 python -m venv venv
-# On Windows:
+Activate it
+bash
+# Windows
 venv\Scripts\activate
-# On macOS/Linux:
+
+# macOS or Linux
 source venv/bin/activate
-
-```
-
-
-3. **Install dependencies:**
-```bash
+Install dependencies
+bash
 pip install -r requirements.txt
-
-```
-
-
-4. **Run the Streamlit application:**
-```bash
+Run the app
+bash
 streamlit run app.py
-
-```
-
-
-
-1. Open the [Live Application](https://ai-resume-analyzer-dashboard-2.onrender.com/) or run it locally via `localhost:8501`.
-2. **Candidate Mode:** Upload a resume in `.pdf` format to view extracted contact details, detected skills, and personalized skill-gap recommendations.
-3. **Admin Dashboard Mode:** Switch to the Admin view to monitor candidate intake trends, skill distribution charts, and recruitment analytics.
-
----
-
-## 📂 Repository Structure
-
-```text
+Open http://localhost:8501 in your browser
+🗂️ Structure
+text
 AI-Resume-Analyzer-Dashboard/
-├── .streamlit/          # Streamlit theme and server configurations
-├── app.py               # Main Streamlit application & analytics dashboard
-├── requirements.txt     # Required Python libraries
-├── LICENSE              # Project license
-└── README.md            # Project documentation
+│
+├── .streamlit/          Streamlit configuration
+├── app.py               Main application
+├── requirements.txt     Python dependencies
+├── LICENSE              License details
+└── README.md            Project documentation
+🗺️ Roadmap
+[x] PDF text parsing and page count
+[x] Email and phone extraction
+[x] Core skill matching
+[x] Skill gap recommendations
+[x] Admin analytics charts
+[x] Deployment on Render
+[ ] Job description match score
+[ ] OCR support for scanned resumes
+[ ] Downloadable analysis report
+[ ] Secure admin login
 
-```
+[!WARNING]
+Resumes contain personal information. Please upload only files that you have permission to analyze.
 
----
+👩‍💻 Author
 
-## 🔮 Future Enhancements
+Sneha Bhusari
 
-* [ ] Multi-resume bulk upload and batch ranking support
-* [ ] Job Description (JD) vs. Resume compatibility score percentage
-* [ ] Exportable CSV/PDF recruitment reports for HR teams
+GitHub Profile • Project Repository • Live Demo
 
----
-
-## 👩‍💻 Author
-
-**Sneha Bhusari**
-
-*B.Tech in Computer Science & Engineering (CSE)*
-
-```
-
-```
+⭐ If you find this project useful, please give the repository a star!

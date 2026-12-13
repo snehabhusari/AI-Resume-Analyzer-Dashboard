@@ -13,13 +13,14 @@
 
 1. [Overview](#-overview)
 2. [Features](#-features)
-3. [Pipeline](#-pipeline)
-4. [Scoring](#-scoring)
-5. [Stack](#-stack)
-6. [Setup](#-setup)
-7. [Structure](#-structure)
-8. [Roadmap](#-roadmap)
-9. [Author](#-author)
+3. [Access](#-access)
+4. [Pipeline](#-pipeline)
+5. [Scoring](#-scoring)
+6. [Stack](#-stack)
+7. [Setup](#-setup)
+8. [Structure](#-structure)
+9. [Roadmap](#-roadmap)
+10. [Author](#-author)
 
 ## 🔎 Overview
 
@@ -50,7 +51,7 @@ A Streamlit web app that reads PDF resumes, calculates an ATS score, measures ro
 
 | Feature | What it does |
 | :--- | :--- |
-| 🔐 **Login & Sign Up** | Required to use the app, with salted password hashing |
+| 🔐 **Login & Sign Up** | Required to use the app, see [Access](#-access) |
 | 🗄️ **SQLite Persistence** | Saves analysis records and shows each user their own history |
 | ✏️ **Editable Results** | Add or remove skills and languages to recalculate scores |
 | 📤 **Export** | Download JSON or CSV reports |
@@ -58,6 +59,24 @@ A Streamlit web app that reads PDF resumes, calculates an ATS score, measures ro
 
 > [!TIP]
 > Upload a text based PDF for the best results. Scanned image resumes may not contain readable text.
+
+## 🔐 Access
+
+You must **Sign Up** or **Log In** on the main screen before using the Resume Analyzer. Guests cannot access the dashboard.
+
+1. Create an account on the **Sign Up** view.
+2. The app switches to **Login** with a success message and your username filled in.
+3. Enter your password and click **Sign In**. The page refreshes instantly.
+4. Use **Logout** in the sidebar to end your session.
+
+Passwords are stored as salted hashes using `hashlib` PBKDF2 HMAC SHA256.
+
+### 👤 Personal Dashboard
+
+* Your **Username**, **Email** and **Role** appear in the sidebar profile and the main dashboard banner.
+* The banner lists your own saved ATS analysis history from `analysis_logs`, filtered by username.
+* Records appear after you click the save button on the export tab.
+* **Admin** accounts can also open Admin Analytics to view all screening records, role distribution and daily intake charts.
 
 ## ⚙️ Pipeline
 
@@ -157,6 +176,9 @@ flowchart TD
 
 8. Open `http://localhost:8501` in your browser and sign up or log in (use `admin` to view analytics)
 
+> [!CAUTION]
+> User accounts and analysis logs are stored in a local SQLite database (`sqlite3`). On ephemeral cloud containers such as the Render free tier, this data resets on redeployment, restart or idle spin down.
+
 ## 🗂️ Structure
 
 ```text
@@ -189,7 +211,7 @@ AI-Resume-Analyzer-Dashboard/
 - [ ] Persistent cloud database
 
 > [!WARNING]
-> Resumes contain personal information. Upload only files you have permission to analyze. SQLite records are stored in a local file and may be lost when the hosted app restarts or redeploys.
+> Resumes contain personal information. Upload only files you have permission to analyze.
 
 ## 👩‍💻 Author
 

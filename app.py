@@ -1,5 +1,9 @@
+import hashlib
+import hmac
+import html
 import io
 import json
+import os
 import re
 import sqlite3
 from datetime import datetime
@@ -184,6 +188,21 @@ def apply_theme(theme_name: str):
 DB_PATH = "resume_analyzer.db"
 
 
+def hash_password(password: str, salt: bytes | None = None) -> str:
+  salt = salt or os.urandom(16)
+  digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 200_000)
+  return f"{salt.hex()}${digest.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+  try:
+    salt_hex, _ = stored.split("$", 1)
+    candidate = hash_password(password, bytes.fromhex(salt_hex))
+  except ValueError:
+    return False
+  return hmac.compare_digest(candidate, stored)
+
+
 def init_db():
   conn = sqlite3.connect(DB_PATH)
   cur = conn.cursor()
@@ -209,14 +228,30 @@ def init_db():
     """)
   cur.execute(
       "INSERT OR IGNORE INTO users (username, email, password, role) VALUES"
-      " (?, ?, ?, ?)",
-      ("demo", "demo@user.com", "user123", "User"),
+      " (?, ?, ?, 'User')",
+      ("demo", "demo@user.com", hash_password("user123")),
   )
+
+  # Upgrade any older plain-text passwords to salted hashes
+  cur.execute("SELECT id, password FROM users WHERE instr(password, '$') = 0")
+  for user_id, plain in cur.fetchall():
+    cur.execute(
+        "UPDATE users SET password = ? WHERE id = ?",
+        (hash_password(plain), user_id),
+    )
+
+  # Admin exists only when ADMIN_PASSWORD is set in the environment
   cur.execute(
-      "INSERT OR IGNORE INTO users (username, email, password, role) VALUES"
-      " (?, ?, ?, ?)",
-      ("admin", "admin@system.local", "sneha123", "Admin"),
+      "DELETE FROM users WHERE lower(username) = 'admin'"
+      " OR lower(email) = 'admin@system.local'"
   )
+  admin_pw = os.environ.get("ADMIN_PASSWORD", "").strip()
+  if admin_pw:
+    cur.execute(
+        "INSERT INTO users (username, email, password, role) VALUES"
+        " ('admin', 'admin@system.local', ?, 'Admin')",
+        (hash_password(admin_pw),),
+    )
   conn.commit()
   conn.close()
 
@@ -225,25 +260,33 @@ def authenticate_user(identifier: str, password: str):
   conn = sqlite3.connect(DB_PATH)
   cur = conn.cursor()
   cur.execute(
-      "SELECT username, email, role FROM users WHERE (username = ? OR email = ?)"
-      " AND password = ?",
-      (identifier.strip(), identifier.strip(), password.strip()),
+      "SELECT username, email, role, password FROM users"
+      " WHERE username = ? OR email = ?",
+      (identifier.strip(), identifier.strip()),
   )
-  row = cur.fetchone()
+  rows = cur.fetchall()
   conn.close()
-  return row
+  for row in rows:
+    if verify_password(password.strip(), row[3]):
+      return row[:3]
+  return None
 
 
 def register_user(username: str, email: str, password: str) -> tuple[bool, str]:
   if not username or not email or not password:
     return False, "All fields are required."
+  if (
+      username.strip().lower() == "admin"
+      or email.strip().lower() == "admin@system.local"
+  ):
+    return False, "This username or email is reserved."
   try:
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
     cur.execute(
         "INSERT INTO users (username, email, password, role) VALUES (?, ?, ?,"
         " 'User')",
-        (username.strip(), email.strip(), password.strip()),
+        (username.strip(), email.strip(), hash_password(password.strip())),
     )
     conn.commit()
     conn.close()
@@ -280,7 +323,7 @@ def log_analysis(
 
 
 # ==========================================
-# SKILL TAXONOMY, ALIASES & GLUED PARSER
+# SKILL TAXONOMY & ALIASES
 # ==========================================
 SKILL_CATEGORIES = {
     "Programming Languages": [
@@ -544,28 +587,10 @@ def _expanded_variants(skill: str) -> set[str]:
   return set(_ALIAS_LOOKUP.get(norm, {norm}))
 
 
-def split_glued_skills_text(raw_text: str) -> str:
-  if not raw_text:
-    return ""
-  vocabulary = sorted(CANONICAL_DISPLAY_MAP.keys(), key=len, reverse=True)
-  processed = raw_text
-  for term in vocabulary:
-    if len(term) < 2:
-      continue
-    escaped = re.escape(term)
-    processed = re.sub(
-        rf"(?i)({escaped})",
-        r" \1 ",
-        processed,
-    )
-  return re.sub(r"\s+", " ", processed).strip()
-
-
 def extract_skills_from_text(text: str, is_jd: bool = False) -> list[str]:
   if not text:
     return []
-  searchable_text = split_glued_skills_text(text) if is_jd else text
-  lower_text = searchable_text.lower()
+  lower_text = text.lower()
 
   found: list[str] = []
   seen_norms: set[str] = set()
@@ -644,6 +669,9 @@ def compute_role_matches(resume_skills: list[str]) -> dict[str, int]:
   return dict(sorted(scores.items(), key=lambda x: x[1], reverse=True))
 
 
+PHONE_PATTERN = r"(?<!\d)(?:\+91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)"
+
+
 def compute_ats_score(
     resume_text: str,
     resume_skills: list[str],
@@ -653,7 +681,7 @@ def compute_ats_score(
   score = 0
   if re.search(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", resume_text):
     score += 10
-  if re.search(r"(\+?\d[\d\s-]{8,14})", resume_text):
+  if re.search(PHONE_PATTERN, resume_text):
     score += 10
   for section in ["education", "project", "skill", "experience", "certification"]:
     if section in resume_text.lower():
@@ -676,7 +704,7 @@ def extract_candidate_metadata(resume_text: str) -> dict[str, str]:
   email_match = re.search(
       r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", resume_text
   )
-  phone_match = re.search(r"(\+?\d[\d\s-]{8,14})", resume_text)
+  phone_match = re.search(PHONE_PATTERN, resume_text)
 
   degree = "Not Specified"
   for deg_pattern in [
@@ -728,6 +756,16 @@ def read_uploaded_pdf(file_bytes: bytes) -> tuple[str, int]:
   return text, max(1, page_count)
 
 
+def add_item(box_key: str, list_key: str, title_case: bool = False):
+  value = st.session_state[box_key].strip()
+  if title_case:
+    value = value.title()
+  items = st.session_state[list_key]
+  if value and value.lower() not in {i.lower() for i in items}:
+    items.append(value)
+  st.session_state[box_key] = ""
+
+
 # ==========================================
 # SESSION STATE INITIALIZATION
 # ==========================================
@@ -753,7 +791,7 @@ with st.sidebar:
 
   with auth_tab_login:
     login_id = st.text_input(
-        "Email or Username", placeholder="demo@user.com or admin"
+        "Email or Username", placeholder="demo@user.com"
     )
     login_pw = st.text_input("Password", type="password", key="login_pw")
     if st.button("Sign In", use_container_width=True):
@@ -767,7 +805,7 @@ with st.sidebar:
         st.success(f"Signed in as {user_row[0]} ({user_row[2]})")
       else:
         st.error("Invalid credentials.")
-    st.caption("Demo: demo@user.com / user123 | Admin: admin / sneha123")
+    st.caption("Demo: demo@user.com / user123")
 
   with auth_tab_signup:
     new_user = st.text_input("Username", key="su_user")
@@ -812,7 +850,7 @@ st.markdown(
     f"""
     <div class="hero-card">
         <h1>AI Resume Analyzer & Recruitment Dashboard</h1>
-        <p>Mode: <b>{st.session_state.user['username']}</b> ({st.session_state.user['role']}) • Language: <b>{st.session_state.interface_lang}</b> • Theme: <b>{selected_theme}</b> • Target ATS: <b>{ats_threshold}%</b></p>
+        <p>Mode: <b>{html.escape(st.session_state.user['username'])}</b> ({st.session_state.user['role']}) • Language: <b>{st.session_state.interface_lang}</b> • Theme: <b>{selected_theme}</b> • Target ATS: <b>{ats_threshold}%</b></p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -829,6 +867,10 @@ if selected_portal == "Admin Analytics":
     st.info("No resume screening records logged yet.")
   else:
     st.dataframe(df_logs, use_container_width=True)
+    st.subheader("Top Role Distribution")
+    st.bar_chart(df_logs["top_role"].value_counts())
+    st.subheader("Daily Candidate Intake")
+    st.line_chart(df_logs.groupby(df_logs["created_at"].str[:10]).size())
   st.stop()
 
 # ==========================================
@@ -973,16 +1015,13 @@ with tab_skills:
         st.session_state.skills.remove(sk)
         st.rerun()
 
-  new_skill_input = st.text_input(
+  st.text_input(
       "Add Skill",
       placeholder=tr("add_skill_ph"),
       key="add_skill_box",
+      on_change=add_item,
+      args=("add_skill_box", "skills"),
   )
-  if new_skill_input.strip():
-    clean_sk = new_skill_input.strip()
-    if clean_sk.lower() not in {s.lower() for s in st.session_state.skills}:
-      st.session_state.skills.append(clean_sk)
-      st.rerun()
 
   st.markdown("---")
   for cat_name, cat_items in SKILL_CATEGORIES.items():
@@ -1003,16 +1042,13 @@ with tab_skills:
         st.session_state.languages.remove(lg)
         st.rerun()
 
-  new_lang_input = st.text_input(
+  st.text_input(
       "Add Language",
       placeholder=tr("add_lang_ph"),
       key="add_lang_box",
+      on_change=add_item,
+      args=("add_lang_box", "languages", True),
   )
-  if new_lang_input.strip():
-    clean_lg = new_lang_input.strip().title()
-    if clean_lg.lower() not in {l.lower() for l in st.session_state.languages}:
-      st.session_state.languages.append(clean_lg)
-      st.rerun()
 
   st.markdown("---")
   st.subheader(tr("jd_gap"))

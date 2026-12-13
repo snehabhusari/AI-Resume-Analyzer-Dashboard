@@ -14,13 +14,14 @@
 1. [Overview](#-overview)
 2. [Features](#-features)
 3. [Access](#-access)
-4. [Pipeline](#-pipeline)
-5. [Scoring](#-scoring)
-6. [Stack](#-stack)
-7. [Setup](#-setup)
-8. [Structure](#-structure)
-9. [Roadmap](#-roadmap)
-10. [Author](#-author)
+4. [Skills](#-skills)
+5. [Pipeline](#-pipeline)
+6. [Scoring](#-scoring)
+7. [Stack](#-stack)
+8. [Setup](#-setup)
+9. [Structure](#-structure)
+10. [Roadmap](#-roadmap)
+11. [Author](#-author)
 
 ## 🔎 Overview
 
@@ -34,8 +35,8 @@ A Streamlit web app that reads PDF resumes, calculates an ATS score, measures ro
 | :--- | :--- |
 | 📑 **PDF Parsing** | Extracts text and page count from resumes up to 5 MB |
 | 📬 **Candidate Details** | Detects name, email, Indian mobile number, degree and languages |
-| 🧠 **Skill Matching** | Ignores letter case and understands aliases such as JS and JavaScript |
-| 🧩 **JD Match Score** | Accepts pasted text or a PDF/TXT upload, then shows match percentage, matched skills and missing skills (N/A without a recognizable JD) |
+| 🧠 **Skill Matching** | Ignores letter case and merges aliases into one name (see [Skills](#-skills)) |
+| 🧩 **JD Match Score** | Accepts pasted text or a PDF/TXT upload, then shows match percentage, matched skills and missing skills (see [Scoring](#-scoring)) |
 | 🧭 **Role Fit** | Compares skills against five tech role profiles |
 | 🎤 **Tailored Interview Questions** | Generates questions from JD matched skills, or your detected skills |
 
@@ -69,6 +70,8 @@ You must **Sign Up** or **Log In** on the main screen before using the Resume An
 3. Enter your password and click **Sign In**. The page refreshes instantly.
 4. Use **Logout** in the sidebar to end your session.
 
+Admin Analytics unlocks only when the `ADMIN_PASSWORD` environment variable is set and you log in as `admin` with that password. Without it, no admin account exists. The `admin` username and `admin@system.local` email are reserved.
+
 Passwords are stored as salted hashes using `hashlib` PBKDF2 HMAC SHA256.
 
 ### 👤 Personal Dashboard
@@ -78,6 +81,21 @@ Passwords are stored as salted hashes using `hashlib` PBKDF2 HMAC SHA256.
 * Records appear after you click the save button on the export tab.
 * **Admin** accounts can also open Admin Analytics to view all screening records, role distribution and daily intake charts.
 
+## 🧹 Skills
+
+Aliases are normalized before skill counting, role fit scoring and JD comparison, so duplicates are never counted twice.
+
+| You write | App shows |
+| :--- | :--- |
+| `CSS`, `CSS3` | CSS |
+| `HTML`, `HTML5` | HTML |
+| `JS`, `JavaScript`, `ES6` | JavaScript |
+| `React`, `React.js`, `ReactJS` | React |
+| `Node.js`, `NodeJS` | Node.js |
+| `DSA` | Data Structures and Algorithms (two skills) |
+
+Matched and missing JD skills use these same names. Spoken languages such as English, Hindi, Marathi and Gujarati are listed separately from technical skills.
+
 ## ⚙️ Pipeline
 
 ```mermaid
@@ -85,7 +103,7 @@ flowchart TD
     L(["🔐 Login or Sign Up"]) ==> A["📤 Upload PDF Resume"]
     A ==> B["📑 Extract Text<br/>pdfminer3"]
     B ==> C["📬 Detect Candidate Details<br/>RegEx"]
-    C ==> D["🎯 Match Skills and Aliases"]
+    C ==> D["🎯 Match and Normalize Skills"]
     D ==> E{"Job description added?"}
     E == Yes ==> F["🧩 Find Matched and Missing Skills"]
     E == No ==> G["🧭 Role Fit Analysis"]
@@ -103,7 +121,15 @@ flowchart TD
 | Phone number found | 10 |
 | Key sections (education, project, skill, experience, certification) | 4 each |
 | Detected skills | 2 each, up to 30 |
-| Job description match | Up to 30 (full 30 when no JD is given) |
+| Job description match | Up to 30, in proportion to the JD Match Score |
+
+The total is capped at 100.
+
+| Job description | JD Match Score shown | ATS points for JD |
+| :--- | :--- | :--- |
+| Not given | N/A | 30 |
+| Given, with recognizable technical skills | Matched skills as a percentage | Up to 30 |
+| Given, but no recognizable technical skills | N/A | 0 |
 
 > [!NOTE]
 > This score is an indicative estimate. Real hiring systems may evaluate resumes differently.
@@ -179,6 +205,13 @@ flowchart TD
 > [!CAUTION]
 > User accounts and analysis logs are stored in a local SQLite database (`sqlite3`). On ephemeral cloud containers such as the Render free tier, this data resets on redeployment, restart or idle spin down.
 
+### 💾 Saved Data and Exports
+
+* **SQLite:** the save button stores username, candidate name, ATS score, JD match, top role and time in `analysis_logs`. JD match stays empty when it is N/A.
+* **JSON report:** candidate details, scores, threshold result, top role, skills, languages and JD gap.
+* **CSV summary:** candidate, email, ATS score, JD match, top role, skill count and JD gap.
+* **Interview Questions:** built from up to six JD matched skills, or detected skills if there are no matches.
+
 ## 🗂️ Structure
 
 ```text
@@ -193,22 +226,11 @@ AI-Resume-Analyzer-Dashboard/
 
 ## 🗺️ Roadmap
 
-**Completed**
+Upcoming items:
 
-- [x] ATS score and role fit
-- [x] JD Match Score with pasted text or PDF/TXT upload
-- [x] SQLite storage for user analysis records
-- [x] Theme and language settings
-- [x] ATS Shortlist Threshold slider
-- [x] Tailored Interview Questions
-- [x] Login, password hashing and Admin Analytics
-- [x] JSON and CSV export
-
-**Future**
-
+- [ ] OCR support for scanned PDFs
 - [ ] Learning recommendations for missing skills
-- [ ] OCR support for scanned resumes
-- [ ] Persistent cloud database
+- [ ] Persistent cloud database storage
 
 > [!WARNING]
 > Resumes contain personal information. Upload only files you have permission to analyze.

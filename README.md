@@ -27,19 +27,34 @@ A Streamlit web app that reads PDF resumes, calculates an ATS score, measures ro
 
 ## ✨ Features
 
+### 🎯 Analysis
+
 | Feature | What it does |
 | :--- | :--- |
 | 📑 **PDF Parsing** | Extracts text and page count from resumes up to 5 MB |
 | 📬 **Candidate Details** | Detects name, email, Indian mobile number, degree and languages |
-| 🎯 **Skill Matching** | Matches skills regardless of letter case and understands aliases such as JS and JavaScript |
-| ✏️ **Editable Results** | Add or remove skills and languages, with scores updating instantly |
-| 🧭 **Role Fit** | Compares your skills against five tech role profiles |
-| 🧩 **JD Skill Gap** | Shows matched and missing skills for a pasted or uploaded job description |
-| 🎤 **Interview Prep** | Suggests questions based on your skills |
-| 💾 **Export** | Downloads JSON or CSV reports and saves results to SQLite |
-| 📊 **Admin Analytics** | Shows screening records, role distribution and daily intake charts |
-| 🔐 **Accounts** | Optional sign up and login with salted password hashing |
-| 🎨 **Personalisation** | Three themes, English or Hinglish labels and an adjustable ATS threshold |
+| 🧠 **Skill Matching** | Ignores letter case and understands aliases such as JS and JavaScript |
+| 🧩 **JD Match Score** | Accepts pasted text or a PDF/TXT upload, then shows match percentage, matched skills and missing skills (N/A without a recognizable JD) |
+| 🧭 **Role Fit** | Compares skills against five tech role profiles |
+| 🎤 **Tailored Interview Questions** | Generates questions from JD matched skills, or your detected skills |
+
+### ⚙️ Workspace & Language
+
+| Setting | Options |
+| :--- | :--- |
+| 🎨 **Theme Switcher** | Ocean Light, Royal Lavender or Midnight Slate |
+| 🌐 **Interface Language** | English or Hinglish labels |
+| 🎚️ **ATS Shortlist Threshold** | Slider from 50% to 95% in steps of 5 (default 70%) |
+
+### 💾 Data & Access
+
+| Feature | What it does |
+| :--- | :--- |
+| 🔐 **Login & Sign Up** | Required to use the app, with salted password hashing |
+| 🗄️ **SQLite Persistence** | Saves analysis records and shows each user their own history |
+| ✏️ **Editable Results** | Add or remove skills and languages to recalculate scores |
+| 📤 **Export** | Download JSON or CSV reports |
+| 📊 **Admin Analytics** | View records, role distribution and daily intake charts |
 
 > [!TIP]
 > Upload a text based PDF for the best results. Scanned image resumes may not contain readable text.
@@ -48,7 +63,8 @@ A Streamlit web app that reads PDF resumes, calculates an ATS score, measures ro
 
 ```mermaid
 flowchart TD
-    A(["📤 Upload PDF Resume"]) ==> B["📑 Extract Text<br/>pdfminer3"]
+    L(["🔐 Login or Sign Up"]) ==> A["📤 Upload PDF Resume"]
+    A ==> B["📑 Extract Text<br/>pdfminer3"]
     B ==> C["📬 Detect Candidate Details<br/>RegEx"]
     C ==> D["🎯 Match Skills and Aliases"]
     D ==> E{"Job description added?"}
@@ -139,7 +155,7 @@ flowchart TD
    streamlit run app.py
    ```
 
-8. Open `http://localhost:8501` in your browser and sign in as `admin` to view analytics
+8. Open `http://localhost:8501` in your browser and sign up or log in (use `admin` to view analytics)
 
 ## 🗂️ Structure
 
@@ -155,17 +171,25 @@ AI-Resume-Analyzer-Dashboard/
 
 ## 🗺️ Roadmap
 
+**Completed**
+
 - [x] ATS score and role fit
-- [x] Job description skill gap
+- [x] JD Match Score with pasted text or PDF/TXT upload
+- [x] SQLite storage for user analysis records
+- [x] Theme and language settings
+- [x] ATS Shortlist Threshold slider
+- [x] Tailored Interview Questions
+- [x] Login, password hashing and Admin Analytics
 - [x] JSON and CSV export
-- [x] Admin analytics charts
-- [x] Password hashing
+
+**Future**
+
 - [ ] Learning recommendations for missing skills
 - [ ] OCR support for scanned resumes
 - [ ] Persistent cloud database
 
 > [!WARNING]
-> Resumes contain personal information. Upload only files you have permission to analyze. Saved records may be lost when the hosted app restarts.
+> Resumes contain personal information. Upload only files you have permission to analyze. SQLite records are stored in a local file and may be lost when the hosted app restarts or redeploys.
 
 ## 👩‍💻 Author
 

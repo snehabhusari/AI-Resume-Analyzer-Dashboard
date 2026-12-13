@@ -299,7 +299,7 @@ def log_analysis(
     username: str,
     candidate_name: str,
     ats_score: int,
-    jd_match: int,
+    jd_match: int | None,
     top_role: str,
 ):
   conn = sqlite3.connect(DB_PATH)
@@ -944,6 +944,10 @@ else:
   missing_jd_skills = []
   jd_match_pct = 100 if not jd_text.strip() else 0
 
+# Show and save a JD match only when a JD with recognizable skills is given
+jd_match_value = jd_match_pct if has_jd else None
+jd_match_label = f"{jd_match_pct}%" if has_jd else "N/A"
+
 role_scores = compute_role_matches(active_skills)
 top_role_name, top_role_pct = next(iter(role_scores.items()))
 ats_score = compute_ats_score(
@@ -966,7 +970,7 @@ m1, m2, m3, m4 = st.columns(4)
 m1.metric("ATS Score", f"{ats_score}%", f"Target: {ats_threshold}%")
 m2.metric("Skills Count", len(active_skills))
 m3.metric("Languages Found", len(active_languages))
-m4.metric("JD Match", f"{jd_match_pct}%")
+m4.metric("JD Match", jd_match_label)
 
 # ==========================================
 # NAVIGATION TABS
@@ -1079,7 +1083,7 @@ with tab_export:
       "shortlisted": ats_score >= ats_threshold,
       "top_role": top_role_name,
       "top_role_match_pct": top_role_pct,
-      "jd_match_pct": jd_match_pct,
+      "jd_match_pct": jd_match_value,
       "detected_skills": active_skills,
       "languages": active_languages,
       "matched_jd_skills": matched_jd_skills,
@@ -1093,7 +1097,7 @@ with tab_export:
           st.session_state.user["username"],
           meta["name"],
           ats_score,
-          jd_match_pct,
+          jd_match_value,
           top_role_name,
       )
       st.success(tr("save_ok"))
@@ -1112,7 +1116,7 @@ with tab_export:
         "Candidate": meta["name"],
         "Email": meta["email"],
         "ATS Score (%)": ats_score,
-        "JD Match (%)": jd_match_pct,
+        "JD Match (%)": jd_match_label.rstrip("%"),
         "Top Role": top_role_name,
         "Skills Count": len(active_skills),
         "Matched JD Skills": ", ".join(matched_jd_skills),

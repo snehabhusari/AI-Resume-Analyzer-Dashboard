@@ -771,8 +771,10 @@ def add_item(box_key: str, list_key: str, title_case: bool = False):
 # ==========================================
 init_db()
 
-if "user" not in st.session_state:
-  st.session_state.user = {"username": "Guest", "role": "Guest"}
+if "logged_in" not in st.session_state:
+  st.session_state.logged_in = False
+if "current_user" not in st.session_state:
+  st.session_state.current_user = None
 if "skills" not in st.session_state:
   st.session_state.skills = []
 if "languages" not in st.session_state:
@@ -786,55 +788,21 @@ if "interface_lang" not in st.session_state:
 # SIDEBAR: ACCOUNT & WORKSPACE SETTINGS
 # ==========================================
 with st.sidebar:
-  if st.session_state.user["role"] != "Guest":
+  if st.session_state.logged_in:
     st.markdown("### 👤 User Profile")
-    st.write(f"**Username:** {st.session_state.user['username']}")
-    st.write(f"**Email:** {st.session_state.user.get('email', '')}")
-    st.write(f"**Role:** {st.session_state.user['role']}")
+    st.write(f"**Username:** {st.session_state.current_user['username']}")
+    st.write(f"**Email:** {st.session_state.current_user.get('email', '')}")
+    st.write(f"**Role:** {st.session_state.current_user['role']}")
     if st.button("Logout", use_container_width=True):
-      st.session_state.user = {"username": "Guest", "role": "Guest"}
+      st.session_state.logged_in = False
+      st.session_state.current_user = None
       st.rerun()
   else:
-    st.markdown("### 🔐 Account")
-    auth_tab_login, auth_tab_signup = st.tabs(["Login", "Sign Up"])
-
-    with auth_tab_login:
-      login_id = st.text_input(
-          "Email or Username", placeholder="demo@user.com"
-      )
-      login_pw = st.text_input("Password", type="password", key="login_pw")
-      if st.button("Sign In", use_container_width=True):
-        user_row = authenticate_user(login_id, login_pw)
-        if user_row:
-          st.session_state.user = {
-              "username": user_row[0],
-              "email": user_row[1],
-              "role": user_row[2],
-          }
-          st.rerun()
-        else:
-          st.error("Invalid credentials.")
-      st.caption("Demo: demo@user.com / user123")
-
-    with auth_tab_signup:
-      new_user = st.text_input("Username", key="su_user")
-      new_email = st.text_input("Email", key="su_email")
-      new_pw = st.text_input("Password", type="password", key="su_pw")
-      if st.button("Create Account", use_container_width=True):
-        ok, msg = register_user(new_user, new_email, new_pw)
-        if ok:
-          st.session_state.user = {
-              "username": new_user.strip(),
-              "email": new_email.strip(),
-              "role": "User",
-          }
-          st.rerun()
-        else:
-          st.error(msg)
+    st.info("Please log in or sign up to continue.")
 
   st.divider()
   portal_options = ["User Portal"]
-  if st.session_state.user.get("role") == "Admin":
+  if st.session_state.logged_in and st.session_state.current_user["role"] == "Admin":
     portal_options.append("Admin Analytics")
   selected_portal = st.selectbox("Navigation", portal_options)
 
@@ -860,21 +828,59 @@ apply_theme(selected_theme)
 # ==========================================
 # MAIN HEADER
 # ==========================================
+display_user = st.session_state.current_user or {
+    "username": "Not logged in",
+    "role": "Visitor",
+}
 st.markdown(
     f"""
     <div class="hero-card">
         <h1>AI Resume Analyzer & Recruitment Dashboard</h1>
-        <p>Mode: <b>{html.escape(st.session_state.user['username'])}</b> ({st.session_state.user['role']}) • Language: <b>{st.session_state.interface_lang}</b> • Theme: <b>{selected_theme}</b> • Target ATS: <b>{ats_threshold}%</b></p>
+        <p>Mode: <b>{html.escape(display_user['username'])}</b> ({display_user['role']}) • Language: <b>{st.session_state.interface_lang}</b> • Theme: <b>{selected_theme}</b> • Target ATS: <b>{ats_threshold}%</b></p>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-if st.session_state.user["role"] == "Guest":
-  st.info(
-      "🔒 Please Login or Sign Up from the sidebar to access the Resume"
-      " Analyzer dashboard."
-  )
+if not st.session_state.logged_in:
+  st.subheader("🔐 Login or Sign Up")
+  auth_tab_login, auth_tab_signup = st.tabs(["Login", "Sign Up"])
+
+  with auth_tab_login:
+    login_id = st.text_input(
+        "Email or Username", placeholder="demo@user.com"
+    )
+    login_pw = st.text_input("Password", type="password", key="login_pw")
+    if st.button("Sign In", use_container_width=True):
+      user_row = authenticate_user(login_id, login_pw)
+      if user_row:
+        st.session_state.logged_in = True
+        st.session_state.current_user = {
+            "username": user_row[0],
+            "email": user_row[1],
+            "role": user_row[2],
+        }
+        st.rerun()
+      else:
+        st.error("Invalid credentials.")
+    st.caption("Demo: demo@user.com / user123")
+
+  with auth_tab_signup:
+    new_user = st.text_input("Username", key="su_user")
+    new_email = st.text_input("Email", key="su_email")
+    new_pw = st.text_input("Password", type="password", key="su_pw")
+    if st.button("Create Account", use_container_width=True):
+      ok, msg = register_user(new_user, new_email, new_pw)
+      if ok:
+        st.session_state.logged_in = True
+        st.session_state.current_user = {
+            "username": new_user.strip(),
+            "email": new_email.strip(),
+            "role": "User",
+        }
+        st.rerun()
+      else:
+        st.error(msg)
   st.stop()
 
 if selected_portal == "Admin Analytics":
@@ -901,7 +907,7 @@ history_box = st.empty()
 
 
 def show_user_history():
-  user = st.session_state.user
+  user = st.session_state.current_user
   conn = sqlite3.connect(DB_PATH)
   df_history = pd.read_sql_query(
       "SELECT candidate_name, ats_score, jd_match, top_role, created_at"
@@ -1143,7 +1149,7 @@ with tab_export:
   with col_save:
     if st.button(tr("save_btn"), use_container_width=True):
       log_analysis(
-          st.session_state.user["username"],
+          st.session_state.current_user["username"],
           meta["name"],
           ats_score,
           jd_match_value,

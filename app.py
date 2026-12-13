@@ -289,10 +289,11 @@ def register_user(username: str, email: str, password: str) -> tuple[bool, str]:
         (username.strip(), email.strip(), hash_password(password.strip())),
     )
     conn.commit()
-    conn.close()
     return True, "Account created successfully. Please sign in."
   except sqlite3.IntegrityError:
     return False, "Username or email already exists."
+  finally:
+    conn.close()
 
 
 def log_analysis(
@@ -766,6 +767,19 @@ def add_item(box_key: str, list_key: str, title_case: bool = False):
   st.session_state[box_key] = ""
 
 
+def handle_signup():
+  username = st.session_state.su_user.strip()
+  ok, msg = register_user(
+      username, st.session_state.su_email, st.session_state.su_pw
+  )
+  if ok:
+    st.session_state.signup_notice = msg
+    st.session_state.login_id = username
+    st.session_state.auth_view = "Login"
+  else:
+    st.session_state.signup_error = msg
+
+
 # ==========================================
 # SESSION STATE INITIALIZATION
 # ==========================================
@@ -844,11 +858,20 @@ st.markdown(
 
 if not st.session_state.logged_in:
   st.subheader("🔐 Login or Sign Up")
-  auth_tab_login, auth_tab_signup = st.tabs(["Login", "Sign Up"])
+  auth_view = st.radio(
+      "Account",
+      ["Login", "Sign Up"],
+      key="auth_view",
+      horizontal=True,
+      label_visibility="collapsed",
+  )
 
-  with auth_tab_login:
+  if auth_view == "Login":
+    notice = st.session_state.pop("signup_notice", None)
+    if notice:
+      st.success(notice)
     login_id = st.text_input(
-        "Email or Username", placeholder="demo@user.com"
+        "Email or Username", placeholder="demo@user.com", key="login_id"
     )
     login_pw = st.text_input("Password", type="password", key="login_pw")
     if st.button("Sign In", use_container_width=True):
@@ -865,22 +888,17 @@ if not st.session_state.logged_in:
         st.error("Invalid credentials.")
     st.caption("Demo: demo@user.com / user123")
 
-  with auth_tab_signup:
-    new_user = st.text_input("Username", key="su_user")
-    new_email = st.text_input("Email", key="su_email")
-    new_pw = st.text_input("Password", type="password", key="su_pw")
-    if st.button("Create Account", use_container_width=True):
-      ok, msg = register_user(new_user, new_email, new_pw)
-      if ok:
-        st.session_state.logged_in = True
-        st.session_state.current_user = {
-            "username": new_user.strip(),
-            "email": new_email.strip(),
-            "role": "User",
-        }
-        st.rerun()
-      else:
-        st.error(msg)
+  else:
+    st.text_input("Username", key="su_user")
+    st.text_input("Email", key="su_email")
+    st.text_input("Password", type="password", key="su_pw")
+    st.button(
+        "Create Account", on_click=handle_signup, use_container_width=True
+    )
+    error = st.session_state.pop("signup_error", None)
+    if error:
+      st.error(error)
+
   st.stop()
 
 if selected_portal == "Admin Analytics":

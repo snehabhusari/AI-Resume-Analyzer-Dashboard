@@ -421,7 +421,8 @@ SKILL_ALIAS_GROUPS: list[set[str]] = [
     {"typescript", "ts"},
     {"python", "python3", "python development"},
     {"c++", "cpp"},
-    {"c#", "csharp", ".net", "dotnet"},
+    {"c#", "csharp"},
+    {".net", "dotnet"},
     {"node", "node.js", "nodejs"},
     {"react", "react.js", "reactjs"},
     {"next", "next.js", "nextjs"},
@@ -438,7 +439,6 @@ SKILL_ALIAS_GROUPS: list[set[str]] = [
     {"ml", "machine learning"},
     {"dl", "deep learning"},
     {"ai", "artificial intelligence"},
-    {"dsa", "data structures", "algorithms", "data structures and algorithms"},
     {"oop", "oops", "object oriented programming", "object-oriented programming"},
     {"rest api", "rest apis", "restful api", "restful apis"},
     {"tailwind", "tailwind css"},
@@ -588,6 +588,74 @@ def _expanded_variants(skill: str) -> set[str]:
   return set(_ALIAS_LOOKUP.get(norm, {norm}))
 
 
+# One display name for every alias
+CANONICAL_ALIASES = {
+    alias: name
+    for name, aliases in {
+        "HTML": ["html", "html5"],
+        "CSS": ["css", "css3"],
+        "JavaScript": ["javascript", "js", "es6", "es6+"],
+        "TypeScript": ["typescript", "ts"],
+        "Python": ["python", "python3", "python development"],
+        "C++": ["c++", "cpp"],
+        "C#": ["c#", "csharp"],
+        ".NET": [".net", "dotnet"],
+        "Node.js": ["node", "node.js", "nodejs"],
+        "React": ["react", "react.js", "reactjs"],
+        "Next.js": ["next", "next.js", "nextjs"],
+        "Vue.js": ["vue", "vue.js", "vuejs"],
+        "Angular": ["angular", "angularjs"],
+        "Express": ["express", "express.js", "expressjs"],
+        "Scikit-learn": ["scikit-learn", "sklearn"],
+        "PostgreSQL": ["postgres", "postgresql"],
+        "MongoDB": ["mongo", "mongodb"],
+        "AWS": ["aws", "amazon web services"],
+        "GCP": ["gcp", "google cloud", "google cloud platform"],
+        "Microsoft Azure": ["azure", "microsoft azure"],
+        "NLP": ["nlp", "natural language processing"],
+        "Machine Learning": ["ml", "machine learning"],
+        "Deep Learning": ["dl", "deep learning"],
+        "Artificial Intelligence": ["ai", "artificial intelligence"],
+        "OOP": ["oop", "oops", "object oriented programming", "object-oriented programming"],
+        "REST API": ["rest api", "rest apis", "restful api", "restful apis"],
+        "Tailwind": ["tailwind", "tailwind css"],
+        "Bootstrap": ["bootstrap", "bootstrap 5"],
+        "Software Engineering": ["software engineering", "software development"],
+    }.items()
+    for alias in aliases
+}
+
+# Also detect these spellings in resumes and JDs (ambiguous words left out)
+for _alias, _name in CANONICAL_ALIASES.items():
+  if _alias not in {"next", "node", "ai", "dl", "ts"}:
+    CANONICAL_DISPLAY_MAP[_alias] = _name
+for _alias in ("dsa", "data structures and algorithms"):
+  CANONICAL_DISPLAY_MAP[_alias] = "DSA"
+
+
+def normalize_skills(skills: Iterable[str]) -> list[str]:
+  spoken = {lang.lower() for lang in KNOWN_LANGUAGES}
+  result: list[str] = []
+  seen: set[str] = set()
+  for skill in skills:
+    norm = _normalize_token(skill or "")
+    if not norm or norm in spoken:
+      continue
+    if norm in ("dsa", "data structures and algorithms"):
+      names = ["Data Structures", "Algorithms"]
+    else:
+      names = [
+          CANONICAL_ALIASES.get(norm)
+          or CANONICAL_DISPLAY_MAP.get(norm)
+          or skill.strip()
+      ]
+    for name in names:
+      if name.lower() not in seen:
+        seen.add(name.lower())
+        result.append(name)
+  return result
+
+
 def extract_skills_from_text(text: str, is_jd: bool = False) -> list[str]:
   if not text:
     return []
@@ -600,22 +668,23 @@ def extract_skills_from_text(text: str, is_jd: bool = False) -> list[str]:
   for term in sorted_terms:
     if term == "c" and is_jd:
       continue
-    pattern = rf"(?<![a-z0-9+#]){re.escape(term)}(?![a-z0-9+#])"
+    before = r"(?<![a-z0-9+#.])" if term in ("js", "ts") else r"(?<![a-z0-9+#])"
+    pattern = rf"{before}{re.escape(term)}(?![a-z0-9+#])"
     if re.search(pattern, lower_text):
       display_name = CANONICAL_DISPLAY_MAP[term]
       norm_key = _normalize_token(display_name)
       if norm_key not in seen_norms:
         seen_norms.add(norm_key)
         found.append(display_name)
-  return found
+  return normalize_skills(found)
 
 
 def compute_jd_skill_gap(
     resume_skills: Iterable[str],
     jd_skills: Iterable[str],
 ) -> dict[str, list[str]]:
-  resume_list = [s.strip() for s in resume_skills if s and s.strip()]
-  jd_list = [s.strip() for s in jd_skills if s and s.strip()]
+  resume_list = normalize_skills(resume_skills)
+  jd_list = normalize_skills(jd_skills)
 
   available_variants: set[str] = set()
   for r_skill in resume_list:
@@ -762,7 +831,13 @@ def add_item(box_key: str, list_key: str, title_case: bool = False):
   if title_case:
     value = value.title()
   items = st.session_state[list_key]
-  if value and value.lower() not in {i.lower() for i in items}:
+  if list_key == "skills":
+    st.session_state.skills = normalize_skills(items + [value])
+  elif (
+      value
+      and value.lower() not in {i.lower() for i in items}
+      and _normalize_token(value) not in CANONICAL_DISPLAY_MAP
+  ):
     items.append(value)
   st.session_state[box_key] = ""
 
@@ -1001,6 +1076,7 @@ if st.session_state.last_file_key != file_key:
 # ==========================================
 # CORE COMPUTATIONS (WITH ALIAS MATCHING)
 # ==========================================
+st.session_state.skills = normalize_skills(st.session_state.skills)
 active_skills = st.session_state.skills
 active_languages = st.session_state.languages
 

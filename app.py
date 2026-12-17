@@ -15,6 +15,7 @@ from pdfminer3.converter import TextConverter
 from pdfminer3.layout import LAParams
 from pdfminer3.pdfinterp import PDFPageInterpreter, PDFResourceManager
 from pdfminer3.pdfpage import PDFPage
+from rag_chat import render_chat
 
 # ==========================================
 # PAGE CONFIG & THEME STYLING
@@ -1124,11 +1125,12 @@ m4.metric("JD Match", jd_match_label)
 # ==========================================
 # NAVIGATION TABS
 # ==========================================
-tab_overview, tab_skills, tab_export, tab_interview = st.tabs([
+tab_overview, tab_skills, tab_export, tab_interview, tab_chat = st.tabs([
     tr("tab_overview"),
     tr("tab_skills"),
     tr("tab_export"),
     tr("tab_interview"),
+    "Chat with Resume and JD",
 ])
 
 # ---------- TAB 1: OVERVIEW & ROLE FIT ----------
@@ -1307,3 +1309,7 @@ with tab_interview:
           f"Walk through a project where you applied {skill} to solve a practical problem.",
       )
       st.markdown(f"**{skill}:** {q}")
+
+# ---------- TAB 5: CHAT WITH RESUME AND JD ----------
+with tab_chat:
+  render_chat(resume_text, jd_text)

@@ -1,5 +1,6 @@
-streamlit
-pandas
-pdfminer3
-streamlit-tags
- 
+streamlit==1.68.0
+pandas==3.1.2
+pdfminer3==2018.12.3.0
+google-genai==3.11.1
+chromadb==1.5.9
+langchain-text-splitters==1.2.0

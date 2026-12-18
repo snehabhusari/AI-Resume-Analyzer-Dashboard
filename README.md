@@ -2,12 +2,12 @@
 
 # 📄 AI Resume Analyzer & Recruitment Dashboard
 
-[![Live Demo](https://img.shields.io/static/v1?label=Live%20Demo&message=Open%20App&color=brightgreen&style=for-the-badge)](https://ai-resume-analyzer-dashboard-2.onrender.com/)
+[![Live Demo](https://img.shields.io/static/v1?label=Live%20Demo&message=Open%20App&color=brightgreen&style=for-the-badge)](https://ai-resume-analyzer-dashboard.onrender.com/)
 [![GitHub Repo](https://img.shields.io/static/v1?label=GitHub&message=Repository&color=181717&logo=github&style=for-the-badge)](https://github.com/snehabhusari/AI-Resume-Analyzer-Dashboard)
 [![Author](https://img.shields.io/static/v1?label=Author&message=Sneha%20Bhusari&color=blue&logo=github&style=for-the-badge)](https://github.com/snehabhusari)
 
 > [!IMPORTANT]
-> Try the deployed app here: [AI Resume Analyzer Live Demo](https://ai-resume-analyzer-dashboard-2.onrender.com/)
+> Try the deployed app here: [AI Resume Analyzer Live Demo](https://ai-resume-analyzer-dashboard.onrender.com/)
 
 ## 📚 Contents
 
@@ -17,15 +17,16 @@
 4. [Skills](#-skills)
 5. [Pipeline](#-pipeline)
 6. [Scoring](#-scoring)
-7. [Stack](#-stack)
-8. [Setup](#-setup)
-9. [Structure](#-structure)
-10. [Roadmap](#-roadmap)
-11. [Author](#-author)
+7. [Chat with Resume and JD](#-chat-with-resume-and-jd)
+8. [Stack](#-stack)
+9. [Setup](#-setup)
+10. [Structure](#-structure)
+11. [Roadmap](#-roadmap)
+12. [Author](#-author)
 
 ## 🔎 Overview
 
-A Streamlit web app that reads PDF resumes, calculates an ATS score, measures role fit and compares skills with a target job description. It uses rule based text matching with RegEx and a curated skill list.
+A Streamlit web app that reads PDF resumes, calculates an ATS score, measures role fit and compares skills with a target job description. The analysis uses rule based text matching with RegEx and a curated skill list. A separate chat tab uses Retrieval Augmented Generation (RAG) with the Google Gemini API to answer questions about the resume and the job description.
 
 ## ✨ Features
 
@@ -39,6 +40,7 @@ A Streamlit web app that reads PDF resumes, calculates an ATS score, measures ro
 | 🧩 **JD Match Score** | Accepts pasted text or a PDF/TXT upload, then shows match percentage, matched skills and missing skills (see [Scoring](#-scoring)) |
 | 🧭 **Role Fit** | Compares skills against five tech role profiles |
 | 🎤 **Tailored Interview Questions** | Generates questions from JD matched skills, or your detected skills |
+| 🤖 **Chat with Resume and JD** | Ask questions in plain English and get answers grounded in your resume and JD, with source chunks shown (see [Chat with Resume and JD](#-chat-with-resume-and-jd)) |
 
 ### ⚙️ Workspace & Language
 
@@ -111,6 +113,7 @@ flowchart TD
     G ==> H["📈 ATS Score and Interview Questions"]
     H ==> I["💾 Export or Save to SQLite"]
     I ==> J["📊 Admin Analytics"]
+    H ==> K["🤖 Chat with Resume and JD<br/>RAG with Gemini"]
 ```
 
 ## 📈 Scoring
@@ -134,6 +137,41 @@ The total is capped at 100.
 > [!NOTE]
 > This score is an indicative estimate. Real hiring systems may evaluate resumes differently.
 
+## 🤖 Chat with Resume and JD
+
+The last tab of the app answers questions about the uploaded resume and the job description using RAG.
+
+**How it works**
+
+1. The resume and JD are split into chunks with LangChain text splitters. Each chunk is labelled Resume or JD.
+2. Email and phone numbers are replaced with placeholders before any text is sent to the API.
+3. Chunks are embedded with the Google Gemini API and stored in ChromaDB, with a separate collection for each session. The data is replaced when the resume or JD changes.
+4. For every question, the most relevant Resume and JD chunks are retrieved and sent to a Gemini model.
+5. The answer is shown with the source chunks used.
+
+**Rules built into the prompt**
+
+* The answer uses only the resume and JD context. If it is not there, the reply is `Information not found`.
+* Skills or experience are never invented for the candidate.
+* Quick buttons: **Skill Gaps**, **Interview Questions** and **Improve Summary**.
+
+> [!NOTE]
+> The chat is not a general assistant. Questions that need outside knowledge, such as "how can I improve my resume", return `Information not found`.
+
+> [!WARNING]
+> Resume and JD text is sent to the Google Gemini API. Free tier usage may be used by Google to improve its products, so avoid real personal resumes when testing.
+
+**Environment variables**
+
+| Variable | Purpose | Required |
+| :--- | :--- | :--- |
+| `GEMINI_API_KEY` | Google AI Studio API key | Yes, for the chat tab |
+| `GEMINI_CHAT_MODEL` | Answer model (default `gemini-3.8-flash`) | No |
+| `GEMINI_EMBED_MODEL` | Embedding model (default `gemini-embedding-2`) | No |
+| `ADMIN_PASSWORD` | Enables the admin account | No |
+
+Never commit API keys to GitHub. Set them as environment variables only. Temporary API errors such as 503 or 429 show a clear message, and the question can be asked again.
+
 ## 🛠️ Stack
 
 | Technology | Purpose |
@@ -144,11 +182,14 @@ The total is capped at 100.
 | **Pandas** | Data handling and CSV export |
 | **RegEx (`re`)** | Contact and skill matching |
 | **SQLite** | Users and screening records |
+| **Google Gemini API** | Embeddings and answers for the chat tab |
+| **ChromaDB** | In memory vector store for retrieval |
+| **LangChain Text Splitters** | Splits the resume and JD into chunks |
 
 ## 🚀 Setup
 
 > [!NOTE]
-> You need Python 3.10 or newer, pip and Git.
+> You need Python 3.10 or newer (3.12 recommended), pip and Git. The chat tab also needs a free Gemini API key from Google AI Studio.
 
 1. Clone the repository
 
@@ -184,13 +225,15 @@ The total is capped at 100.
    pip install -r requirements.txt
    ```
 
-6. Optional: enable the admin account by setting a strong password
+6. Set your Gemini API key for the chat tab, and optionally an admin password
 
    ```bash
    # Windows PowerShell
+   $env:GEMINI_API_KEY="your_api_key"
    $env:ADMIN_PASSWORD="your_strong_password"
 
    # macOS or Linux
+   export GEMINI_API_KEY="your_api_key"
    export ADMIN_PASSWORD="your_strong_password"
    ```
 
@@ -204,6 +247,12 @@ The total is capped at 100.
 
 > [!CAUTION]
 > User accounts and analysis logs are stored in a local SQLite database (`sqlite3`). On ephemeral cloud containers such as the Render free tier, this data resets on redeployment, restart or idle spin down.
+
+### ☁️ Deploy on Render
+
+1. Build command: `pip install -r requirements.txt`
+2. Start command: `streamlit run app.py --server.port $PORT --server.address 0.0.0.0`
+3. Environment variables: `GEMINI_API_KEY` and `PYTHON_VERSION` set to `3.12.3`
 
 ### 💾 Saved Data and Exports
 
@@ -219,6 +268,7 @@ AI-Resume-Analyzer-Dashboard/
 │
 ├── .streamlit/          Streamlit configuration
 ├── app.py               Main application
+├── rag_chat.py          RAG chat feature (Gemini and ChromaDB)
 ├── requirements.txt     Python dependencies
 ├── LICENSE              License details
 └── README.md            Project documentation
@@ -228,9 +278,12 @@ AI-Resume-Analyzer-Dashboard/
 
 Upcoming items:
 
+- [x] RAG chat with the resume and job description
 - [ ] OCR support for scanned PDFs
 - [ ] Learning recommendations for missing skills
 - [ ] Persistent cloud database storage
+- [ ] Automatic retry for temporary API errors
+- [ ] LangGraph based multi step agent for resume feedback
 
 > [!WARNING]
 > Resumes contain personal information. Upload only files you have permission to analyze.
@@ -239,6 +292,6 @@ Upcoming items:
 
 **Sneha Bhusari**
 
-[GitHub Profile](https://github.com/snehabhusari) • [Project Repository](https://github.com/snehabhusari/AI-Resume-Analyzer-Dashboard) • [Live Demo](https://ai-resume-analyzer-dashboard-2.onrender.com/)
+[GitHub Profile](https://github.com/snehabhusari) • [Project Repository](https://github.com/snehabhusari/AI-Resume-Analyzer-Dashboard) • [Live Demo](https://ai-resume-analyzer-dashboard.onrender.com/)
 
 ⭐ **If you find this project useful, please give the repository a star!**
